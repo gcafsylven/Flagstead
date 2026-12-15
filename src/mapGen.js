@@ -1,0 +1,858 @@
+import {
+  BUILDING_DEFS,
+  TERRAIN,
+  OBJECT_TYPE,
+  MINERAL,
+  SITE_TYPE,
+  getNeighbors,
+  getSENeighbor,
+  gridDist,
+} from './constants.js';
+
+export function createRng(seed) {
+  let s = seed >>> 0;
+  return function rng() {
+    s |= 0;
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hash2D(ix, iy, seed) {
+  let h = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
+  h = (h ^ (h >>> 13)) | 0;
+  h = Math.imul(h, 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function smoothstep(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function valueNoise(x, y, seed) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = smoothstep(x - ix);
+  const fy = smoothstep(y - iy);
+  const v00 = hash2D(ix, iy, seed);
+  const v10 = hash2D(ix + 1, iy, seed);
+  const v01 = hash2D(ix, iy + 1, seed);
+  const v11 = hash2D(ix + 1, iy + 1, seed);
+  const top = v00 + (v10 - v00) * fx;
+  const bot = v01 + (v11 - v01) * fx;
+  return top + (bot - top) * fy;
+}
+
+function fbm(x, y, seed, octaves = 4) {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += valueNoise(x * freq, y * freq, seed + i * 97) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+}
+
+export function isWaterTerrain(t) {
+  return t === TERRAIN.WATER || t === TERRAIN.DEEP_WATER;
+}
+
+export function isTree(obj) {
+  return (
+    obj === OBJECT_TYPE.TREE_PINE ||
+    obj === OBJECT_TYPE.TREE_OAK ||
+    obj === OBJECT_TYPE.TREE_BIRCH ||
+    obj === OBJECT_TYPE.TREE_CYPRESS ||
+    obj === OBJECT_TYPE.TREE_PALM ||
+    obj === OBJECT_TYPE.TREE_AUTUMN
+  );
+}
+
+export function isScenicDecor(obj) {
+  return (
+    obj === OBJECT_TYPE.BUSH ||
+    obj === OBJECT_TYPE.BONES ||
+    obj === OBJECT_TYPE.MUSHROOMS ||
+    obj === OBJECT_TYPE.FLOWERS ||
+    obj === OBJECT_TYPE.REEDS ||
+    obj === OBJECT_TYPE.CACTUS ||
+    obj === OBJECT_TYPE.FALLEN_LOG ||
+    obj === OBJECT_TYPE.PEBBLES ||
+    obj === OBJECT_TYPE.RUINS ||
+    obj === OBJECT_TYPE.BERRIES ||
+    obj === OBJECT_TYPE.STUMP ||
+    obj === OBJECT_TYPE.FERNS ||
+    obj === OBJECT_TYPE.LILYPADS ||
+    obj === OBJECT_TYPE.DRIFTWOOD ||
+    obj === OBJECT_TYPE.CAIRN ||
+    obj === OBJECT_TYPE.MILESTONE
+  );
+}
+
+export function createMap(scenario) {
+  const { width, height, seed, id: scenarioId, hasAI, climate = 'diverse' } = scenario;
+  const rng = createRng(seed);
+  const size = width * height;
+
+  const elevation = new Float32Array(size);
+  const terrain = new Uint8Array(size);
+  const objectType = new Uint8Array(size);
+  const objectStage = new Uint8Array(size); // growth stage or remaining stone
+  const mineralType = new Uint8Array(size);
+  const mineralAmount = new Uint8Array(size);
+  const fishAmount = new Uint8Array(size);    // visible ocean/lake fish stock (0..18)
+  const signMineral = new Uint8Array(size);   // prospected sign mineral
+  const signSize = new Uint8Array(size);      // 1..3 richness
+  const owner = new Int8Array(size).fill(-1); // -1 neutral, 0 player, 1 AI
+  const explored = new Uint8Array(size);      // 0 unseen, 1 seen, 2 currently visible (player)
+  const siteCache = new Uint8Array(size);
+
+  const idx = (x, y) => y * width + x;
+
+  // Player and AI HQ starting spots (spaciously positioned on our much larger continents!)
+  const playerStart = {
+    x: Math.round(width * 0.24),
+    y: Math.round(height * 0.68),
+  };
+  const aiStart = {
+    x: Math.round(width * 0.76),
+    y: Math.round(height * 0.30),
+  };
+
+  // Grand mountain chains across the continent (like the Alps, Pyrenees, Carpathians & Kjolen!)
+  const mountainCenters = [
+    { x: Math.round(width * 0.42), y: Math.round(height * 0.46), r: Math.max(6.5, width * 0.105) },
+    { x: Math.round(width * 0.64), y: Math.round(height * 0.56), r: Math.max(6.5, width * 0.105) },
+    { x: Math.round(width * 0.52), y: Math.round(height * 0.50), r: Math.max(6.0, width * (scenarioId === 'gold_rush' ? 0.14 : 0.085)) },
+    { x: Math.round(width * 0.28), y: Math.round(height * 0.24), r: Math.max(5.5, width * 0.085) },
+    { x: Math.round(width * 0.80), y: Math.round(height * 0.72), r: Math.max(5.5, width * 0.085) },
+    { x: Math.round(width * 0.54), y: Math.round(height * 0.16), r: Math.max(5.0, width * 0.075) },
+    { x: Math.round(width * 0.44), y: Math.round(height * 0.80), r: Math.max(5.0, width * 0.075) },
+  ];
+
+  // Organic winding sea arms, gulfs, Baltic/Mediterranean-like seas & fjords cutting naturally into the landmass!
+  const seaCarves = [];
+  if (climate === 'desert_ocean') {
+    // Sweeping Mediterranean / Red Sea winding gulfs & coastal bays
+    seaCarves.push(
+      { x: width * 0.14, y: height * 0.46, r: width * 0.19 },
+      { x: width * 0.38, y: height * 0.88, r: width * 0.17 },
+      { x: width * 0.62, y: height * 0.12, r: width * 0.18 },
+      { x: width * 0.88, y: height * 0.58, r: width * 0.18 },
+      { x: width * 0.50, y: height * 0.66, r: width * 0.095 },
+      { x: width * 0.46, y: height * 0.30, r: width * 0.085 }
+    );
+  } else if (climate === 'nordic') {
+    // Deep Scandinavian fjords slicing from West & North + glacial inland seas
+    seaCarves.push(
+      { x: width * 0.08, y: height * 0.34, r: width * 0.19 },
+      { x: width * 0.10, y: height * 0.78, r: width * 0.15 },
+      { x: width * 0.44, y: height * 0.08, r: width * 0.17 },
+      { x: width * 0.72, y: height * 0.06, r: width * 0.15 },
+      { x: width * 0.88, y: height * 0.82, r: width * 0.16 },
+      { x: width * 0.46, y: height * 0.62, r: width * 0.09 }
+    );
+  } else {
+    // Europe-inspired natural continent: Atlantic bay on West, Mediterranean gulf on South,
+    // Baltic/North Sea arm on North, and continuous wild landmass extending East & North-East!
+    seaCarves.push(
+      { x: width * 0.06, y: height * 0.42, r: width * 0.19 },
+      { x: width * 0.08, y: height * 0.86, r: width * 0.15 },
+      { x: width * 0.48, y: height * 0.94, r: width * 0.18 },
+      { x: width * 0.76, y: height * 0.92, r: width * 0.15 },
+      { x: width * 0.38, y: height * 0.06, r: width * 0.16 },
+      { x: width * 0.88, y: height * 0.52, r: width * 0.13 },
+      { x: width * 0.52, y: height * 0.70, r: width * 0.075 }
+    );
+  }
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = idx(x, y);
+
+      // Strong domain-warping creates dramatic Europe-like peninsulas, crooked bays, & archipelagos!
+      const warpX = x + (fbm(x * 0.032, y * 0.032, seed + 307, 3) - 0.5) * 28;
+      const warpY = y + (fbm(x * 0.032, y * 0.032, seed + 619, 3) - 0.5) * 28;
+
+      const contNoise = fbm(warpX * 0.024, warpY * 0.024, seed + 17, 4);
+      const penNoise = fbm(warpX * 0.058, warpY * 0.058, seed + 193, 3);
+      const detailNoise = fbm(x * 0.13, y * 0.13, seed + 211, 2);
+
+      // Base continental height (NO artificial 4-sided square border moat!)
+      const seaBias = climate === 'desert_ocean' ? 0.49 : climate === 'nordic' ? 0.45 : 0.42;
+      let h = (contNoise - seaBias) * 9.5 + (penNoise - 0.47) * 4.4 + (detailNoise - 0.5) * 1.1;
+
+      // Gently nudge only the western & southern open-sea horizons (leaving north/east continental!)
+      const nx = x / (width - 1);
+      const ny = y / (height - 1);
+      if (nx < 0.10) {
+        const edgeFade = smoothstep(1 - nx / 0.10);
+        h -= edgeFade * 3.8 * (0.4 + fbm(x * 0.08, y * 0.08, seed + 881, 2));
+      }
+      if (ny > 0.90 && climate !== 'nordic') {
+        const edgeFade = smoothstep((ny - 0.90) / 0.10);
+        h -= edgeFade * 3.4 * (0.4 + fbm(x * 0.08, y * 0.08, seed + 997, 2));
+      }
+
+      // Carve winding natural bays, fjords, gulfs, and inland seas!
+      for (const sea of seaCarves) {
+        const d = gridDist(warpX, warpY, sea.x, sea.y);
+        if (d < sea.r * 1.25) {
+          const eff = Math.max(0, 1 - d / (sea.r * 1.18));
+          const blend = smoothstep(eff);
+          h = h * (1 - blend * 0.85) + (-2.4) * (blend * 0.85);
+        }
+      }
+
+      // Add mountain ridges across the continent
+      for (const m of mountainCenters) {
+        const d = gridDist(x, y, m.x, m.y);
+        if (d < m.r * 1.45) {
+          const factor = Math.max(0, 1 - d / (m.r * 1.4));
+          const ridgeNoise = fbm(x * 0.15, y * 0.15, seed + 555, 3);
+          h += Math.pow(factor, 1.55) * (6.2 + ridgeNoise * 4.0);
+        }
+      }
+
+      // Guarantee a winding natural continental land-corridor connecting Player & AI regions!
+      const dxPA = aiStart.x - playerStart.x;
+      const dyPA = aiStart.y - playerStart.y;
+      const lenSq = dxPA * dxPA + dyPA * dyPA || 1;
+      const projT = Math.max(0, Math.min(1, ((x - playerStart.x) * dxPA + (y - playerStart.y) * dyPA) / lenSq));
+      const curveOff = Math.sin(projT * Math.PI * 2 + seed) * (width * 0.08);
+      const px = playerStart.x + dxPA * projT - (dyPA / Math.sqrt(lenSq)) * curveOff;
+      const py = playerStart.y + dyPA * projT + (dxPA / Math.sqrt(lenSq)) * curveOff;
+      const dCorridor = gridDist(x, y, px, py);
+      if (dCorridor < 9.5 && h < 2.2) {
+        const cBlend = smoothstep(1 - dCorridor / 9.5);
+        h = h * (1 - cBlend * 0.82) + 2.4 * (cBlend * 0.82);
+      }
+
+      // Flatten starting valleys so both HQs have lush buildable space
+      for (const start of [playerStart, aiStart]) {
+        const d = gridDist(x, y, start.x, start.y);
+        if (d < 10.5) {
+          const blend = smoothstep(Math.max(0, 1 - d / 10.5));
+          h = h * (1 - blend) + 2.4 * blend;
+        }
+      }
+
+      h = Math.max(0, Math.min(13.5, h < 0.35 ? 0 : h));
+      elevation[i] = h === 0 ? 0 : Math.round(h * 4) / 4;
+
+      // Rich multi-biome climate assignment (temperature + moisture + latitude + elevation!)
+      const tempNoise = fbm(x * 0.042 + 12, y * 0.042 + 5, seed + 1301, 3);
+      const moistNoise = fbm(x * 0.048 + 31, y * 0.048 + 19, seed + 1709, 3);
+      const latCold = Math.max(0, (0.35 - y / height) * 0.55); // cooler in far north
+
+      const tempBias =
+        climate === 'desert_ocean' ? 0.18 :
+        climate === 'mediterranean' ? 0.10 :
+        climate === 'nordic' ? -0.22 :
+        climate === 'highland' ? -0.06 : 0.0;
+      const moistBias =
+        climate === 'desert_ocean' ? -0.14 :
+        climate === 'nordic' ? 0.08 : 0.0;
+
+      const temp = tempNoise + tempBias - latCold;
+      const moist = moistNoise + moistBias;
+
+      if (elevation[i] <= 0.05) {
+        terrain[i] = TERRAIN.WATER;
+      } else if (elevation[i] < 0.92) {
+        terrain[i] = TERRAIN.SAND;
+      } else if (elevation[i] >= (climate === 'nordic' ? 7.6 : 9.6)) {
+        terrain[i] = TERRAIN.SNOW;
+      } else if (elevation[i] >= 5.25) {
+        terrain[i] = TERRAIN.MOUNTAIN;
+      } else if (climate === 'nordic' && temp < 0.31 && elevation[i] >= 3.2) {
+        terrain[i] = TERRAIN.SNOW;
+      } else if (elevation[i] >= 3.75) {
+        terrain[i] = TERRAIN.HIGHLAND;
+      } else if (elevation[i] <= 1.85 && moist > 0.60) {
+        terrain[i] = TERRAIN.SWAMP;
+      } else if (temp > 0.62 && moist < 0.41) {
+        terrain[i] = TERRAIN.DESERT;
+      } else if (temp > 0.55 && moist < 0.50) {
+        terrain[i] = TERRAIN.DRYLAND;
+      } else {
+        terrain[i] = moist > 0.51 ? TERRAIN.MEADOW : TERRAIN.GRASS;
+      }
+    }
+  }
+
+  // Smooth land elevations slightly to avoid harsh vertical spikes
+  const tempElev = new Float32Array(elevation);
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 2; y < height - 2; y++) {
+      for (let x = 2; x < width - 2; x++) {
+        const i = idx(x, y);
+        if (isWaterTerrain(terrain[i])) continue;
+        const nbs = getNeighbors(x, y, width, height);
+        let sum = tempElev[i] * 2;
+        let cnt = 2;
+        for (const nb of nbs) {
+          sum += tempElev[idx(nb.x, nb.y)];
+          cnt++;
+        }
+        elevation[i] = Math.round((sum / cnt) * 4) / 4;
+      }
+    }
+    tempElev.set(elevation);
+  }
+
+  // Re-clamp starting HQ plateau flat & lush so HQ + initial settlements always start smoothly
+  for (const start of [playerStart, aiStart]) {
+    for (let y = Math.max(3, start.y - 7); y <= Math.min(height - 4, start.y + 7); y++) {
+      for (let x = Math.max(3, start.x - 7); x <= Math.min(width - 4, start.x + 7); x++) {
+        const d = gridDist(x, y, start.x, start.y);
+        const i = idx(x, y);
+        if (d <= 5.2) {
+          elevation[i] = 2.5;
+          terrain[i] = TERRAIN.MEADOW;
+        }
+      }
+    }
+  }
+
+  // Differentiate Deep Ocean vs Coastal Shallows & populate visible Ocean/Lake Fish Stocks!
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = idx(x, y);
+      if (terrain[i] !== TERRAIN.WATER) continue;
+      // Check if within 2 steps of any land tile
+      let nearLand = false;
+      let adjLand = false;
+      for (let dy = -2; dy <= 2 && !adjLand; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const nt = terrain[idx(nx, ny)];
+          if (!isWaterTerrain(nt)) {
+            nearLand = true;
+            if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) {
+              adjLand = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!nearLand) {
+        terrain[i] = TERRAIN.DEEP_WATER;
+      } else {
+        // Populate coastal waters & inland lakes with visible fish shoals (densest right off shore)!
+        const shoal = fbm(x * 0.21, y * 0.21, seed + 4409, 2);
+        if ((adjLand && shoal > 0.34) || (!adjLand && shoal > 0.56)) {
+          fishAmount[i] = 7 + Math.floor(rng() * 10); // 7..16 fish per rich spot
+        }
+      }
+    }
+  }
+
+  // Populate minerals inside mountains + underground water in meadows/valleys
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = idx(x, y);
+      if (terrain[i] === TERRAIN.MOUNTAIN) {
+        const cNoise = fbm(x * 0.19, y * 0.19, seed + 111, 2);
+        const iNoise = fbm(x * 0.19, y * 0.19, seed + 222, 2);
+        const gNoise = fbm(x * 0.19, y * 0.19, seed + 333, 2);
+        const rNoise = fbm(x * 0.19, y * 0.19, seed + 444, 2);
+
+        const goldBoost = scenarioId === 'gold_rush' ? 0.14 : 0.0;
+        const best = Math.max(cNoise, iNoise, gNoise + goldBoost, rNoise - 0.05);
+        if (best > 0.41) {
+          if (best === gNoise + goldBoost) mineralType[i] = MINERAL.GOLD;
+          else if (best === iNoise) mineralType[i] = MINERAL.IRON;
+          else if (best === cNoise) mineralType[i] = MINERAL.COAL;
+          else mineralType[i] = MINERAL.GRANITE;
+          // 3 distinct richness tiers: Small (12..24), Medium (30..48), Rich Motherlode (60..88)!
+          if (best > 0.64) {
+            mineralAmount[i] = 60 + Math.floor(rng() * 29); // Level 3: Rich
+          } else if (best > 0.52) {
+            mineralAmount[i] = 30 + Math.floor(rng() * 19); // Level 2: Medium
+          } else {
+            mineralAmount[i] = 12 + Math.floor(rng() * 13); // Level 1: Small
+          }
+        }
+      } else if (terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW || terrain[i] === TERRAIN.HIGHLAND) {
+        mineralType[i] = MINERAL.WATER;
+        mineralAmount[i] = 99;
+      }
+    }
+  }
+
+  // Guarantee accessible mountain mineral pocket within ~11 tiles of each start
+  const ensureRichMountain = (start, dirX, dirY) => {
+    const mx = Math.max(7, Math.min(width - 8, Math.round(start.x + dirX * 10)));
+    const my = Math.max(7, Math.min(height - 8, Math.round(start.y + dirY * 9)));
+    const types = [MINERAL.COAL, MINERAL.IRON, MINERAL.GOLD, MINERAL.COAL, MINERAL.IRON];
+    let tIdx = 0;
+    for (let dy = -3; dy <= 3; dy++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const x = mx + dx;
+        const y = my + dy;
+        const d = gridDist(x, y, mx, my);
+        if (d <= 3.3 && x > 4 && y > 4 && x < width - 5 && y < height - 5) {
+          const i = idx(x, y);
+          if (gridDist(x, y, start.x, start.y) > 6.8) {
+            elevation[i] = 5.6 + (3.3 - d) * 0.9;
+            terrain[i] = TERRAIN.MOUNTAIN;
+            mineralType[i] = types[tIdx % types.length];
+            // Provide a natural mix of Small (18), Medium (40), and Rich (72) veins near start!
+            const tierAmounts = [72, 40, 18, 42, 68, 20];
+            mineralAmount[i] = tierAmounts[tIdx % tierAmounts.length];
+            tIdx++;
+          }
+        }
+      }
+    }
+  };
+  ensureRichMountain(playerStart, 1, -1);
+  if (hasAI) ensureRichMountain(aiStart, -1, 1);
+
+  // Place varied biome-specific forests (6 tree species!), granite boulders, AND rich natural scenic details
+  // (animal bones, mushrooms, wildflowers, swamp reeds, cacti, fallen mossy logs, weathered stones)!
+  for (let y = 3; y < height - 3; y++) {
+    for (let x = 3; x < width - 3; x++) {
+      const i = idx(x, y);
+      const t = terrain[i];
+      if (t === TERRAIN.WATER) {
+        // Floating water lily pads & blossoms in calm shallow coves!
+        if (rng() < 0.045) {
+          objectType[i] = OBJECT_TYPE.LILYPADS;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+      if (t === TERRAIN.DEEP_WATER || t === TERRAIN.MOUNTAIN) continue;
+      if (t === TERRAIN.SNOW) {
+        if (rng() < 0.045) {
+          objectType[i] = OBJECT_TYPE.CAIRN;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      if (gridDist(x, y, playerStart.x, playerStart.y) < 3.8) continue;
+      if (hasAI && gridDist(x, y, aiStart.x, aiStart.y) < 3.8) continue;
+
+      const forestVal = fbm(x * 0.14, y * 0.14, seed + 707, 3);
+      const stoneVal = fbm(x * 0.23, y * 0.23, seed + 808, 2);
+      const r = rng();
+
+      if (t === TERRAIN.DESERT) {
+        if (stoneVal > 0.78 && r < 0.45) {
+          objectType[i] = OBJECT_TYPE.GRANITE;
+          objectStage[i] = 3 + Math.floor(rng() * 3);
+        } else if (forestVal > 0.67 && r < 0.35) {
+          objectType[i] = OBJECT_TYPE.TREE_PALM;
+          objectStage[i] = 3;
+        } else if (r < 0.058) {
+          objectType[i] = OBJECT_TYPE.BONES;
+          objectStage[i] = 1 + (i % 2);
+        } else if (r < 0.12) {
+          objectType[i] = OBJECT_TYPE.CACTUS;
+          objectStage[i] = 1;
+        } else if (r < 0.145) {
+          objectType[i] = OBJECT_TYPE.RUINS;
+          objectStage[i] = 1;
+        } else if (r < 0.175) {
+          objectType[i] = OBJECT_TYPE.PEBBLES;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      if (t === TERRAIN.SAND) {
+        if (r < 0.075 && climate !== 'nordic') {
+          objectType[i] = OBJECT_TYPE.TREE_PALM;
+          objectStage[i] = 3;
+        } else if (r < 0.135) {
+          objectType[i] = OBJECT_TYPE.DRIFTWOOD;
+          objectStage[i] = 1;
+        } else if (r < 0.175) {
+          objectType[i] = OBJECT_TYPE.PEBBLES;
+          objectStage[i] = 1;
+        } else if (r < 0.198) {
+          objectType[i] = OBJECT_TYPE.BONES;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      if (t === TERRAIN.SWAMP) {
+        if (r < 0.25) {
+          objectType[i] = OBJECT_TYPE.REEDS;
+          objectStage[i] = 1;
+        } else if (r < 0.38) {
+          objectType[i] = OBJECT_TYPE.MUSHROOMS;
+          objectStage[i] = 1;
+        } else if (r < 0.47) {
+          objectType[i] = OBJECT_TYPE.FALLEN_LOG;
+          objectStage[i] = 1;
+        } else if (r < 0.54) {
+          objectType[i] = OBJECT_TYPE.FERNS;
+          objectStage[i] = 1;
+        } else if (r < 0.59) {
+          objectType[i] = OBJECT_TYPE.STUMP;
+          objectStage[i] = 1;
+        } else if (r < 0.63) {
+          objectType[i] = OBJECT_TYPE.BONES;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      if (t === TERRAIN.DRYLAND) {
+        if (stoneVal > 0.72 && r < 0.60) {
+          objectType[i] = OBJECT_TYPE.GRANITE;
+          objectStage[i] = 4 + Math.floor(rng() * 3);
+        } else if (forestVal > 0.60 && r < 0.46) {
+          objectType[i] = r < 0.26 ? OBJECT_TYPE.TREE_CYPRESS : OBJECT_TYPE.TREE_OAK;
+          objectStage[i] = 3;
+        } else if (r < 0.055) {
+          objectType[i] = OBJECT_TYPE.BONES;
+          objectStage[i] = 1;
+        } else if (r < 0.085) {
+          objectType[i] = OBJECT_TYPE.RUINS;
+          objectStage[i] = 1;
+        } else if (r < 0.115) {
+          objectType[i] = OBJECT_TYPE.MILESTONE;
+          objectStage[i] = 1;
+        } else if (r < 0.165) {
+          objectType[i] = OBJECT_TYPE.BUSH;
+          objectStage[i] = 1;
+        } else if (r < 0.205) {
+          objectType[i] = OBJECT_TYPE.PEBBLES;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      if (t === TERRAIN.HIGHLAND) {
+        if (stoneVal > 0.68 && r < 0.65) {
+          objectType[i] = OBJECT_TYPE.GRANITE;
+          objectStage[i] = 4 + Math.floor(rng() * 3);
+        } else if (forestVal > 0.50 && r < 0.74) {
+          const tr = rng();
+          objectType[i] =
+            tr < 0.45 ? OBJECT_TYPE.TREE_PINE :
+            tr < 0.78 ? OBJECT_TYPE.TREE_AUTUMN : OBJECT_TYPE.TREE_BIRCH;
+          objectStage[i] = 3;
+        } else if (r < 0.065) {
+          objectType[i] = OBJECT_TYPE.MUSHROOMS;
+          objectStage[i] = 1;
+        } else if (r < 0.115) {
+          objectType[i] = OBJECT_TYPE.FERNS;
+          objectStage[i] = 1;
+        } else if (r < 0.155) {
+          objectType[i] = OBJECT_TYPE.CAIRN;
+          objectStage[i] = 1;
+        } else if (r < 0.195) {
+          objectType[i] = OBJECT_TYPE.FALLEN_LOG;
+          objectStage[i] = 1;
+        } else if (r < 0.23) {
+          objectType[i] = OBJECT_TYPE.STUMP;
+          objectStage[i] = 1;
+        } else if (r < 0.26) {
+          objectType[i] = OBJECT_TYPE.PEBBLES;
+          objectStage[i] = 1;
+        }
+        continue;
+      }
+
+      // Lush GRASS & MEADOW valleys packed with vibrant botanical & historical details!
+      if (stoneVal > 0.72 && r < 0.62) {
+        objectType[i] = OBJECT_TYPE.GRANITE;
+        objectStage[i] = 4 + Math.floor(rng() * 3);
+      } else if (forestVal > 0.55 && r < 0.72) {
+        const tr = rng();
+        objectType[i] =
+          tr < 0.34 ? OBJECT_TYPE.TREE_PINE :
+          tr < 0.64 ? OBJECT_TYPE.TREE_OAK :
+          tr < 0.80 ? OBJECT_TYPE.TREE_BIRCH :
+          tr < 0.91 ? OBJECT_TYPE.TREE_CYPRESS : OBJECT_TYPE.TREE_AUTUMN;
+        objectStage[i] = 3;
+      } else if (r < 0.036) {
+        objectType[i] = OBJECT_TYPE.MUSHROOMS;
+        objectStage[i] = 1;
+      } else if (r < 0.088) {
+        objectType[i] = OBJECT_TYPE.FLOWERS;
+        objectStage[i] = 1;
+      } else if (r < 0.125) {
+        objectType[i] = OBJECT_TYPE.BERRIES;
+        objectStage[i] = 1;
+      } else if (r < 0.162) {
+        objectType[i] = OBJECT_TYPE.FERNS;
+        objectStage[i] = 1;
+      } else if (r < 0.188) {
+        objectType[i] = OBJECT_TYPE.BUSH;
+        objectStage[i] = 1;
+      } else if (r < 0.208) {
+        objectType[i] = OBJECT_TYPE.STUMP;
+        objectStage[i] = 1;
+      } else if (r < 0.226) {
+        objectType[i] = OBJECT_TYPE.FALLEN_LOG;
+        objectStage[i] = 1;
+      } else if (r < 0.244) {
+        objectType[i] = OBJECT_TYPE.PEBBLES;
+        objectStage[i] = 1;
+      } else if (r < 0.256) {
+        objectType[i] = OBJECT_TYPE.RUINS;
+        objectStage[i] = 1;
+      } else if (r < 0.268) {
+        objectType[i] = OBJECT_TYPE.MILESTONE;
+        objectStage[i] = 1;
+      } else if (r < 0.276) {
+        objectType[i] = OBJECT_TYPE.BONES;
+        objectStage[i] = 1;
+      }
+    }
+  }
+
+  // Guarantee starter forest grove, granite boulders & nearby fishing bay stock for both starts
+  const ensureStarterResources = (start) => {
+    const gx = Math.max(4, Math.min(width - 5, start.x - 4));
+    const gy = Math.max(4, Math.min(height - 5, start.y - 2));
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = gx + dx;
+        const y = gy + dy;
+        const i = idx(x, y);
+        if ((terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW) && gridDist(x, y, start.x, start.y) > 3.2) {
+          objectType[i] = OBJECT_TYPE.GRANITE;
+          objectStage[i] = 6;
+        }
+      }
+    }
+
+    const fx = Math.max(4, Math.min(width - 5, start.x + 4));
+    const fy = Math.max(4, Math.min(height - 5, start.y + 2));
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const x = fx + dx;
+        const y = fy + dy;
+        if (x < 4 || y < 4 || x >= width - 4 || y >= height - 4) continue;
+        const i = idx(x, y);
+        if ((terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW) && gridDist(x, y, start.x, start.y) > 3.5) {
+          if (objectType[i] === OBJECT_TYPE.NONE && rng() < 0.78) {
+            const tr = rng();
+            objectType[i] = tr < 0.42 ? OBJECT_TYPE.TREE_OAK : tr < 0.78 ? OBJECT_TYPE.TREE_PINE : OBJECT_TYPE.TREE_BIRCH;
+            objectStage[i] = 3;
+          }
+        }
+      }
+    }
+  };
+
+  ensureStarterResources(playerStart);
+  if (hasAI) ensureStarterResources(aiStart);
+
+  return {
+    width,
+    height,
+    seed,
+    scenarioId,
+    climate,
+    playerStart,
+    aiStart,
+    elevation,
+    terrain,
+    objectType,
+    objectStage,
+    mineralType,
+    mineralAmount,
+    fishAmount,
+    signMineral,
+    signSize,
+    owner,
+    explored,
+    siteCache,
+    idx,
+    inBounds(x, y) {
+      return x >= 0 && y >= 0 && x < width && y < height;
+    },
+  };
+}
+
+// Check whether a vertex can be walked on / have a road or flag
+export function isPassableLand(map, x, y) {
+  if (!map.inBounds(x, y)) return false;
+  const t = map.terrain[map.idx(x, y)];
+  return !isWaterTerrain(t) && t !== TERRAIN.SNOW && t !== TERRAIN.SWAMP;
+}
+
+// Returns true if (x, y) lies directly ON or UNDER an existing building's isometric footprint
+// (preventing roads from visually tunneling behind/under walls and roofs!).
+export function isTileUnderBuilding(state, x, y) {
+  const { map } = state;
+  if (!map.inBounds(x, y)) return false;
+  const idx = map.idx(x, y);
+  if (state.buildingAt.has(idx)) return true;
+
+  const nbs = getNeighbors(x, y, map.width, map.height);
+  for (const nb of nbs) {
+    const bldId = state.buildingAt.get(map.idx(nb.x, nb.y));
+    if (!bldId) continue;
+    const bld = state.buildings.get(bldId);
+    if (!bld) continue;
+    // The building's SE entrance flag tile is right at its front door (always open for roads!)
+    const se = getSENeighbor(bld.x, bld.y);
+    if (x === se.x && y === se.y) continue;
+    // NW, NE, and W tiles sit directly behind/under the building's isometric structure!
+    if (y < bld.y || (y === bld.y && x < bld.x)) return true;
+    // Large buildings & HQ also extend visually across their East tile
+    const def = BUILDING_DEFS[bld.type];
+    if (y === bld.y && x > bld.x && def && (def.size === SITE_TYPE.LARGE || bld.type === 'headquarters')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Compute Settlers II build site quality at (x, y) given current world state
+export function evaluateSite(state, x, y, faction) {
+  const { map } = state;
+  if (x <= 1 || y <= 1 || x >= map.width - 2 || y >= map.height - 2) return SITE_TYPE.NONE;
+  const i = map.idx(x, y);
+  if (map.owner[i] !== faction) return SITE_TYPE.NONE;
+  if (!isPassableLand(map, x, y)) return SITE_TYPE.NONE;
+
+  if (state.buildingAt.has(i) || state.flagAt.has(i)) return SITE_TYPE.NONE;
+
+  const obj = map.objectType[i];
+  // Trees, Granite boulders, and Tilled Farm Wheat Fields block ALL construction & flags!
+  if (isTree(obj) || obj === OBJECT_TYPE.GRANITE || obj === OBJECT_TYPE.WHEAT) return SITE_TYPE.NONE;
+
+  const nbs = getNeighbors(x, y, map.width, map.height);
+  const hasAdjacentFlag = nbs.some((nb) => state.flagAt.has(map.idx(nb.x, nb.y)));
+  const hasAdjacentBuilding = nbs.some((nb) => state.buildingAt.has(map.idx(nb.x, nb.y)));
+  const underBuilding = isTileUnderBuilding(state, x, y);
+
+  const canPlaceFlag = !hasAdjacentFlag && !underBuilding;
+
+  // Never allow placing a building whose NW/NE/W footprint would sit directly on top of an existing road!
+  const roadUnderNewBuilding = nbs.some((nb) => {
+    const ni = map.idx(nb.x, nb.y);
+    if ((state.roadVertexCount.get(ni) || 0) <= 0) return false;
+    return nb.y < y || (nb.y === y && nb.x < x);
+  });
+
+  if (state.roadVertexCount.get(i) > 0 || hasAdjacentBuilding || roadUnderNewBuilding) {
+    return canPlaceFlag ? SITE_TYPE.FLAG : SITE_TYPE.NONE;
+  }
+
+  // Check SE neighbor for building's automatic entrance flag
+  const se = getSENeighbor(x, y);
+  const seIdx = map.idx(se.x, se.y);
+  let seCanHoldFlag = false;
+  if (map.inBounds(se.x, se.y) && map.owner[seIdx] === faction && isPassableLand(map, se.x, se.y)) {
+    const seObj = map.objectType[seIdx];
+    const seClear = !isTree(seObj) && seObj !== OBJECT_TYPE.GRANITE && seObj !== OBJECT_TYPE.WHEAT && !state.buildingAt.has(seIdx);
+    if (seClear) {
+      if (state.flagAt.has(seIdx)) {
+        const existingFlag = state.flags.get(state.flagAt.get(seIdx));
+        seCanHoldFlag = existingFlag && !existingFlag.buildingId;
+      } else {
+        const seNbs = getNeighbors(se.x, se.y, map.width, map.height);
+        const seAdjFlag = seNbs.some((nb) => state.flagAt.has(map.idx(nb.x, nb.y)));
+        seCanHoldFlag = !seAdjFlag;
+      }
+    }
+  }
+
+  if (!seCanHoldFlag) {
+    return canPlaceFlag ? SITE_TYPE.FLAG : SITE_TYPE.NONE;
+  }
+
+  const t = map.terrain[i];
+  const elev = map.elevation[i];
+
+  if (t === TERRAIN.MOUNTAIN) {
+    return SITE_TYPE.MINE;
+  }
+
+  // Desert allows flags & roads (and Small outposts on flat dunes!)
+  if (t === TERRAIN.DESERT) {
+    let maxDiff = 0;
+    for (const nb of nbs) {
+      const diff = Math.abs(map.elevation[map.idx(nb.x, nb.y)] - elev);
+      if (diff > maxDiff) maxDiff = diff;
+    }
+    return maxDiff <= 2.0 ? SITE_TYPE.SMALL : canPlaceFlag ? SITE_TYPE.FLAG : SITE_TYPE.NONE;
+  }
+
+  // Grassland, Meadow, Dryland, Highland, and Sand -> Small, Medium, or Large!
+  if (
+    t === TERRAIN.GRASS ||
+    t === TERRAIN.MEADOW ||
+    t === TERRAIN.DRYLAND ||
+    t === TERRAIN.HIGHLAND ||
+    t === TERRAIN.SAND
+  ) {
+    let maxDiff = 0;
+    let blockedForMedium = false;
+    let blockedForLarge = false;
+    for (const nb of nbs) {
+      const ni = map.idx(nb.x, nb.y);
+      const nt = map.terrain[ni];
+      const diff = Math.abs(map.elevation[ni] - elev);
+      if (diff > maxDiff) maxDiff = diff;
+      if (isWaterTerrain(nt) || nt === TERRAIN.MOUNTAIN || nt === TERRAIN.SNOW || nt === TERRAIN.SWAMP) {
+        blockedForLarge = true;
+      }
+      if (isWaterTerrain(nt) || nt === TERRAIN.SWAMP) {
+        blockedForMedium = true;
+      }
+      const nObj = map.objectType[ni];
+      if (isTree(nObj) || nObj === OBJECT_TYPE.GRANITE || nObj === OBJECT_TYPE.WHEAT) {
+        blockedForLarge = true;
+      }
+      if (state.buildingAt.has(ni)) {
+        blockedForMedium = true;
+        blockedForLarge = true;
+      }
+      if (ni !== seIdx && state.flagAt.has(ni)) {
+        blockedForLarge = true;
+        blockedForMedium = true;
+      }
+      if (nb.y === y && nb.x > x && (state.roadVertexCount.get(ni) || 0) > 0) {
+        blockedForLarge = true;
+      }
+    }
+
+    if (!blockedForLarge && maxDiff <= 1.25 && t !== TERRAIN.SAND) {
+      return SITE_TYPE.LARGE;
+    }
+    if (!blockedForMedium && maxDiff <= 2.25) {
+      return SITE_TYPE.MEDIUM;
+    }
+    if (maxDiff <= 3.5) {
+      return SITE_TYPE.SMALL;
+    }
+  }
+
+  return canPlaceFlag ? SITE_TYPE.FLAG : SITE_TYPE.NONE;
+}
+
+export function recomputeSiteCache(state, faction = 0) {
+  const { map } = state;
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const i = map.idx(x, y);
+      if (map.owner[i] === faction) {
+        map.siteCache[i] = evaluateSite(state, x, y, faction);
+      } else {
+        map.siteCache[i] = SITE_TYPE.NONE;
+      }
+    }
+  }
+}

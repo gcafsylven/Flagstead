@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settlers II: Roads of Empire</title>
+  <link rel="stylesheet" href="style.css?v=14" />
+</head>
+<body>
+  <div id="game-root">
+    <!-- Main Isometric World Canvas -->
+    <canvas id="world-canvas"></canvas>
+
+    <!-- Integrated Roman Top HUD -->
+    <header id="top-bar">
+      <div class="hud-cluster brand-cluster" id="btn-home" title="Center on Headquarters (H)">
+        <div class="brand-medallion">🏛</div>
+        <div class="brand-text">
+          <div class="brand-title">SETTLERS II</div>
+          <div class="brand-sub" id="scenario-label">Green Valley</div>
+        </div>
+      </div>
+
+      <div id="resource-strip" class="hud-cluster resource-strip" title="Click to open Imperial Stock (I)">
+        <!-- Populated dynamically with illustrated resource icons -->
+      </div>
+
+      <div class="hud-cluster top-controls">
+        <div class="speed-group">
+          <button class="hud-btn" id="btn-pause" title="Pause (P)">⏸</button>
+          <button class="hud-btn active" id="btn-speed-1" title="Normal Speed (1)">1×</button>
+          <button class="hud-btn" id="btn-speed-2" title="Fast Speed (2)">2×</button>
+          <button class="hud-btn" id="btn-speed-4" title="Ultra Speed (3)">4×</button>
+        </div>
+        <button class="hud-btn active" id="btn-sites" title="Toggle Build Site Icons (Space)">🏗 Sites</button>
+        <button class="hud-btn" id="btn-manage" title="Distribution, Transport & Military Settings (M)">⚖ Manage</button>
+        <button class="hud-btn" id="btn-inventory" title="Headquarters Stock & Economy (I)">📦 Stock</button>
+        <button class="hud-btn" id="btn-fog" title="Toggle Fog of War (F)">☁ Fog</button>
+        <button class="hud-btn" id="btn-mute" title="Toggle Sound">🔊</button>
+        <button class="hud-btn" id="btn-save" title="Save Game">💾</button>
+        <button class="hud-btn" id="btn-menu" title="New Map / Scenarios">🗺 Maps</button>
+      </div>
+    </header>
+
+    <!-- Road Mode Banner -->
+    <div id="road-banner" class="hidden">
+      <span>🛤 <strong>Road Mode:</strong> Click a destination flag or valid land tile to lay a road. Right-click or press <kbd>Esc</kbd> to finish.</span>
+      <button class="mini-btn danger" id="btn-cancel-road">Cancel</button>
+    </div>
+
+    <!-- Contextual World Action Popup (Build / Flag / Building / Attack) -->
+    <div id="context-popup" class="wood-panel hidden"></div>
+
+    <!-- Instant Hover Tooltip for Compact Build Menu -->
+    <div id="build-tooltip" class="wood-panel hidden"></div>
+
+    <!-- Bottom-Left Advisor & Event Feed -->
+    <aside id="advisor-panel" class="wood-panel">
+      <div class="panel-header">
+        <span>📜 Imperial Advisor</span>
+        <button class="icon-close" id="btn-toggle-advisor" title="Collapse/Expand">−</button>
+      </div>
+      <div id="advisor-body">
+        <div id="quest-checklist" class="quest-list"></div>
+        <div id="event-log" class="event-log"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom-Right Interactive Minimap & Controls Hint -->
+    <aside id="minimap-panel" class="wood-panel">
+      <div class="panel-header">
+        <span>🧭 World Map</span>
+        <span id="territory-badge" class="territory-pill">0 tiles</span>
+      </div>
+      <canvas id="minimap-canvas" width="210" height="168"></canvas>
+      <div class="minimap-footer">
+        <span>WASD / Right-Drag: Pan</span>
+        <span>Scroll: Zoom</span>
+      </div>
+    </aside>
+
+    <!-- Modal Overlay (HQ Stock / New Map Picker / Victory) -->
+    <div id="modal-overlay" class="hidden">
+      <div id="modal-card" class="wood-panel modal-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js?v=12"></script>
+</body>
+</html>

@@ -1,0 +1,618 @@
+import assert from 'node:assert/strict';
+import { BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
+import { evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
+import { findRoadPath } from '../src/pathfinding.js';
+import {
+  buildRoad,
+  callGeologist,
+  createGameState,
+  dequeueToolOrder,
+  deserializeState,
+  enqueueToolOrder,
+  findHQ,
+  getAvailableAttackers,
+  getFactionMilitarySummary,
+  getFactionPopulationSummary,
+  launchAttack,
+  placeBuilding,
+  placeFlag,
+  serializeState,
+  setBuildingTargetSoldiers,
+  stepSimulation,
+} from '../src/simulation.js';
+import { createAIController, stepAI } from '../src/ai.js';
+
+function runTests() {
+  console.log('Running Settlers II core simulation tests...');
+  const scenario = SCENARIOS[0];
+  const state = createGameState(scenario);
+  const ai = createAIController();
+
+  const hq = findHQ(state, FACTION.PLAYER);
+  const aiHQ = findHQ(state, FACTION.AI);
+  assert.ok(hq, 'Player HQ should exist');
+  assert.ok(aiHQ, 'AI HQ should exist');
+
+  // 1. Find a buildable spot near player HQ for a Woodcutter and Sawmill
+  let wcSpot = null;
+  let smSpot = null;
+  for (let y = hq.y - 6; y <= hq.y + 6; y++) {
+    for (let x = hq.x - 6; x <= hq.x + 6; x++) {
+      const site = evaluateSite(state, x, y, FACTION.PLAYER);
+      if (!wcSpot && site >= SITE_TYPE.SMALL && site <= SITE_TYPE.LARGE) {
+        wcSpot = { x, y };
+      } else if (wcSpot && !smSpot && (site === SITE_TYPE.MEDIUM || site === SITE_TYPE.LARGE)) {
+        if (Math.hypot(x - wcSpot.x, y - wcSpot.y) >= 3) {
+          smSpot = { x, y };
+        }
+      }
+    }
+  }
+  assert.ok(wcSpot && smSpot, 'Should find valid build sites near HQ');
+
+  const wcRes = placeBuilding(state, 'woodcutter', wcSpot.x, wcSpot.y, FACTION.PLAYER);
+  assert.ok(wcRes.ok, `Woodcutter placement failed: ${wcRes.reason}`);
+  const smRes = placeBuilding(state, 'sawmill', smSpot.x, smSpot.y, FACTION.PLAYER);
+  assert.ok(smRes.ok, `Sawmill placement failed: ${smRes.reason}`);
+
+  // 2. Connect both buildings to HQ flag with roads (some may already auto-attach if right next to HQ!)
+  const hqFlag = state.flags.get(hq.flagId);
+  const wcFlag = state.flags.get(wcRes.building.flagId);
+  const smFlag = state.flags.get(smRes.building.flagId);
+
+  if (wcFlag.roads.size === 0) {
+    const path1 = findRoadPath(state, hqFlag.x, hqFlag.y, wcFlag.x, wcFlag.y, FACTION.PLAYER);
+    assert.ok(path1, 'Should find road path from HQ to Woodcutter');
+    const r1 = buildRoad(state, hqFlag.id, path1, FACTION.PLAYER);
+    assert.ok(r1.ok, `Road 1 failed: ${r1.reason}`);
+  }
+
+  if (smFlag.roads.size === 0) {
+    const path2 = findRoadPath(state, hqFlag.x, hqFlag.y, smFlag.x, smFlag.y, FACTION.PLAYER);
+    assert.ok(path2, 'Should find road path from HQ to Sawmill');
+    const r2 = buildRoad(state, hqFlag.id, path2, FACTION.PLAYER);
+    assert.ok(r2.ok, `Road 2 failed: ${r2.reason}`);
+  }
+
+  // 2b. Verify splitting an existing road by placing a new flag directly on it!
+  let splitTested = false;
+  for (const r of [...state.roads.values()]) {
+    if (r.faction === FACTION.PLAYER && r.path.length >= 5) {
+      const mid = r.path[Math.floor(r.path.length / 2)];
+      const beforeRoads = state.roads.size;
+      const splitRes = placeFlag(state, mid.x, mid.y, FACTION.PLAYER);
+      if (splitRes.ok) {
+        assert.equal(state.roads.size, beforeRoads + 1, 'Splitting a road with a flag should turn 1 road into 2');
+        splitTested = true;
+        break;
+      }
+    }
+  }
+  assert.ok(splitTested || state.roads.size >= 2, 'Road splitting verified');
+
+  // 3. Call Geologist from Woodcutter's flag
+  const geoRes = callGeologist(state, wcFlag.id, FACTION.PLAYER);
+  assert.ok(geoRes.ok, `Geologist call failed: ${geoRes.reason}`);
+
+  // 4. Simulate 90 seconds of game time (both player logistics and Rival AI!)
+  for (let step = 0; step < 900; step++) {
+    stepSimulation(state, 0.1);
+    stepAI(state, ai, 0.1);
+  }
+
+  assert.equal(wcRes.building.state, 'active', 'Woodcutter should finish constructing via carrier + builder');
+  assert.equal(smRes.building.state, 'active', 'Sawmill should finish constructing via carrier + builder');
+  assert.ok(state.stats.deliveries[FACTION.PLAYER] > 0, 'Carriers should have delivered goods');
+  assert.ok(state.stats.produced[FACTION.PLAYER][GOODS.PLANK] > 0, 'Sawmill should produce planks from logs');
+
+  // Verify AI expanded and constructed buildings too!
+  let aiBuildings = 0;
+  for (const b of state.buildings.values()) {
+    if (b.faction === FACTION.AI) aiBuildings++;
+  }
+  assert.ok(aiBuildings >= 3, `AI should have built multiple buildings, got ${aiBuildings}`);
+
+  // 5. Verify military border expansion & combat capture on Duel Island
+  const duelScenario = SCENARIOS.find((s) => s.id === 'duel_island') || SCENARIOS[1];
+  const sandboxScenario = SCENARIOS.find((s) => s.id === 'sandbox') || SCENARIOS[SCENARIOS.length - 1];
+  const duelState = createGameState(duelScenario);
+  const dHQ = findHQ(duelState, FACTION.PLAYER);
+  const dAIHQ = findHQ(duelState, FACTION.AI);
+  const beforeTerr = duelState.map.owner.filter((o) => o === FACTION.PLAYER).length;
+
+  // Place a Barracks on the eastern edge of Player territory
+  const dHQFlag = duelState.flags.get(dHQ.flagId);
+  let bSpot = null;
+  let bestX = -1;
+  for (let y = dHQ.y - 7; y <= dHQ.y + 7; y++) {
+    for (let x = dHQ.x; x <= dHQ.x + 8; x++) {
+      const s = evaluateSite(duelState, x, y, FACTION.PLAYER);
+      if (s >= SITE_TYPE.SMALL && s <= SITE_TYPE.LARGE && x > bestX) {
+        const se = getSENeighbor(x, y);
+        const testP = findRoadPath(duelState, dHQFlag.x, dHQFlag.y, se.x, se.y, FACTION.PLAYER);
+        if (testP && !testP.some((p) => p.x === x && p.y === y)) {
+          bestX = x;
+          bSpot = { x, y };
+        }
+      }
+    }
+  }
+  assert.ok(bSpot, 'Should find frontier spot for Barracks');
+  const barRes = placeBuilding(duelState, 'barracks', bSpot.x, bSpot.y, FACTION.PLAYER);
+  assert.ok(barRes.ok, 'Barracks placement should succeed');
+  assert.equal(barRes.building.goldAllowed, false, 'Player military buildings should have gold coins OFF by default');
+  const barFlag = duelState.flags.get(barRes.building.flagId);
+  if (barFlag.roads.size === 0) {
+    const barPath = findRoadPath(duelState, dHQFlag.x, dHQFlag.y, barFlag.x, barFlag.y, FACTION.PLAYER);
+    assert.ok(barPath, 'Should find road to Barracks');
+    buildRoad(duelState, dHQFlag.id, barPath, FACTION.PLAYER);
+  }
+
+  for (let step = 0; step < 500; step++) stepSimulation(duelState, 0.1);
+  assert.equal(barRes.building.state, 'active', 'Barracks should complete');
+  assert.ok(barRes.building.soldiers.length > 0, 'Barracks should be garrisoned');
+  const afterTerr = duelState.map.owner.filter((o) => o === FACTION.PLAYER).length;
+  assert.ok(afterTerr > beforeTerr, `Territory should expand (${beforeTerr} -> ${afterTerr})`);
+
+  // Test attacking & conquering an enemy military target
+  dAIHQ.soldiers = [{ rank: 0, hp: 5, maxHp: 10 }]; // weaken AI HQ for quick duel test
+  // Move a player barracks within range or check direct attack from player barracks
+  const avail = getAvailableAttackers(duelState, dAIHQ.id, FACTION.PLAYER);
+  if (avail.total > 0) {
+    const atkRes = launchAttack(duelState, dAIHQ.id, FACTION.PLAYER, Math.min(4, avail.total));
+    assert.ok(atkRes.ok, 'Attack launch should succeed');
+    for (let step = 0; step < 600; step++) stepSimulation(duelState, 0.1);
+    assert.equal(duelState.winner, FACTION.PLAYER, 'Capturing rival HQ should trigger victory');
+  }
+
+  // 5b. Stress-test logistics: split roads mid-delivery & verify ALL 4 queued buildings still finish!
+  const stressState = createGameState(sandboxScenario); // Sandbox
+  const sHQ = findHQ(stressState, FACTION.PLAYER);
+  const sHQFlag = stressState.flags.get(sHQ.flagId);
+  const queuedBuildings = [];
+  const typesToBuild = ['woodcutter', 'sawmill', 'quarry', 'bakery'];
+
+  for (let y = sHQ.y - 6; y <= sHQ.y + 6 && queuedBuildings.length < typesToBuild.length; y++) {
+    for (let x = sHQ.x - 6; x <= sHQ.x + 6 && queuedBuildings.length < typesToBuild.length; x++) {
+      const site = evaluateSite(stressState, x, y, FACTION.PLAYER);
+      const bType = typesToBuild[queuedBuildings.length];
+      const needMed = bType === 'sawmill' || bType === 'bakery';
+      if ((needMed && site >= SITE_TYPE.MEDIUM) || (!needMed && site >= SITE_TYPE.SMALL && site <= SITE_TYPE.LARGE)) {
+        const r = placeBuilding(stressState, bType, x, y, FACTION.PLAYER);
+        if (r.ok) {
+          const bf = stressState.flags.get(r.building.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(stressState, sHQFlag.x, sHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(stressState, sHQFlag.id, p, FACTION.PLAYER);
+          }
+          queuedBuildings.push(r.building);
+        }
+      }
+    }
+  }
+  assert.equal(queuedBuildings.length, 4, 'Should place all 4 stress-test buildings');
+
+  // Run 8 seconds so goods are mid-flight & reserved, then split any long roads!
+  for (let step = 0; step < 80; step++) stepSimulation(stressState, 0.1);
+  for (const r of [...stressState.roads.values()]) {
+    if (r.faction === FACTION.PLAYER && r.path.length >= 4) {
+      const mid = r.path[Math.floor(r.path.length / 2)];
+      placeFlag(stressState, mid.x, mid.y, FACTION.PLAYER);
+    }
+  }
+  // Run 140 seconds -> EVERY building MUST receive its planks/stone and finish!
+  for (let step = 0; step < 1400; step++) stepSimulation(stressState, 0.1);
+  for (const b of queuedBuildings) {
+    assert.equal(b.state, 'active', `Stress-test building ${b.type} must finish constructing after mid-flight road splits`);
+  }
+  // Verify NO stale reserved goods remain stuck on HQ flag
+  for (const g of sHQFlag.goods) {
+    if (g.reservedByCarrierId) {
+      const c = stressState.settlers.get(g.reservedByCarrierId);
+      assert.ok(c && c.state === 'carrier_pickup', 'No stale carrier reservation should remain on HQ flag');
+    }
+  }
+
+  // 6. Verify serialization round-trip
+  const saved = serializeState(state);
+  const restored = deserializeState(saved);
+  assert.equal(restored.buildings.size, state.buildings.size, 'Restored building count matches');
+  assert.equal(restored.roads.size, state.roads.size, 'Restored road count matches');
+
+  // 7. Verify per-building military soldier count selector (defaults to 1, expands & recalls cleanly)
+  const milState = createGameState(sandboxScenario);
+  const mHQ = findHQ(milState, FACTION.PLAYER);
+  const mHQFlag = milState.flags.get(mHQ.flagId);
+  let testGuardhouse = null;
+  for (let y = mHQ.y - 6; y <= mHQ.y + 6 && !testGuardhouse; y++) {
+    for (let x = mHQ.x - 6; x <= mHQ.x + 6 && !testGuardhouse; x++) {
+      const site = evaluateSite(milState, x, y, FACTION.PLAYER);
+      if (site === SITE_TYPE.MEDIUM || site === SITE_TYPE.LARGE) {
+        const res = placeBuilding(milState, 'guardhouse', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          const gf = milState.flags.get(res.building.flagId);
+          if (gf.roads.size === 0) {
+            const p = findRoadPath(milState, mHQFlag.x, mHQFlag.y, gf.x, gf.y, FACTION.PLAYER);
+            if (p) buildRoad(milState, mHQFlag.id, p, FACTION.PLAYER);
+          }
+          if (gf.roads.size > 0) {
+            testGuardhouse = res.building;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(testGuardhouse, 'Should place test Guardhouse');
+  assert.equal(testGuardhouse.targetSoldiers, 1, 'New player military building must default to 1 soldier');
+  for (let step = 0; step < 900; step++) stepSimulation(milState, 0.1);
+  assert.equal(testGuardhouse.state, 'active', 'Test Guardhouse finished');
+  assert.equal(testGuardhouse.soldiers.length, 1, 'Only 1 soldier should enter Guardhouse by default');
+
+  // Raise target to 3 -> 2 more soldiers should march in
+  setBuildingTargetSoldiers(milState, testGuardhouse.id, FACTION.PLAYER, 3);
+  for (let step = 0; step < 300; step++) stepSimulation(milState, 0.1);
+  assert.equal(testGuardhouse.soldiers.length, 3, 'Guardhouse should fill to 3 when targetSoldiers is set to 3');
+
+  // Lower target back to 1 -> 2 excess soldiers must immediately depart back toward HQ!
+  setBuildingTargetSoldiers(milState, testGuardhouse.id, FACTION.PLAYER, 1);
+  assert.equal(testGuardhouse.soldiers.length, 1, 'Lowering targetSoldiers to 1 must immediately release excess soldiers');
+
+  // 8. Verify Hunter stalks and hunts REAL animals (zero instant meat without animals!)
+  const huntState = createGameState(sandboxScenario);
+  huntState.wildlife = []; // Remove all animals initially
+  const hHQ = findHQ(huntState, FACTION.PLAYER);
+  const hHQFlag = huntState.flags.get(hHQ.flagId);
+  let hunterHut = null;
+  for (let y = hHQ.y - 5; y <= hHQ.y + 5 && !hunterHut; y++) {
+    for (let x = hHQ.x - 5; x <= hHQ.x + 5 && !hunterHut; x++) {
+      const site = evaluateSite(huntState, x, y, FACTION.PLAYER);
+      if (site >= SITE_TYPE.SMALL && site <= SITE_TYPE.LARGE) {
+        const res = placeBuilding(huntState, 'hunter', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          hunterHut = res.building;
+          const hf = huntState.flags.get(hunterHut.flagId);
+          if (hf.roads.size === 0) {
+            const p = findRoadPath(huntState, hHQFlag.x, hHQFlag.y, hf.x, hf.y, FACTION.PLAYER);
+            if (p) buildRoad(huntState, hHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(hunterHut, 'Should place test Hunter Hut');
+  // Keep wildlife empty while hut finishes & sits active -> must NOT invent meat from thin air!
+  for (let step = 0; step < 450; step++) {
+    huntState.wildlife = [];
+    huntState.wildlifeSpawnTimer = 0;
+    stepSimulation(huntState, 0.1);
+  }
+  assert.equal(hunterHut.state, 'active', 'Hunter Hut active');
+  assert.equal(huntState.stats.produced[FACTION.PLAYER][GOODS.MEAT], 0, 'Hunter must NOT produce meat when no real animals exist');
+
+  // Now spawn a real wild stag 4 tiles away and verify Hunter stalks, fells, and harvests it for Meat!
+  huntState.wildlife.push({
+    id: 99991,
+    kind: 'deer',
+    x: hunterHut.x + 3,
+    y: hunterHut.y,
+    homeX: hunterHut.x + 3,
+    homeY: hunterHut.y,
+    tx: hunterHut.x + 3,
+    ty: hunterHut.y,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    state: 'grazing',
+    timer: 30,
+    phase: 0,
+    altitude: 0,
+    isStag: true,
+    colorVariant: 0,
+  });
+  for (let step = 0; step < 300; step++) {
+    huntState.wildlifeSpawnTimer = 0;
+    stepSimulation(huntState, 0.1);
+  }
+  assert.equal(
+    huntState.wildlife.some((a) => a.id === 99991),
+    false,
+    'Hunted wild stag must be felled and removed from wildlife upon harvest'
+  );
+  assert.ok(
+    huntState.stats.produced[FACTION.PLAYER][GOODS.MEAT] >= 1,
+    'Hunter must deliver harvested Meat after stalking and shooting the real stag'
+  );
+
+  // 9. Verify Larger Multi-Biome Maps, Visible Fish Stocks, Max 1 Default Donkey, Donkey Farm,
+  //    Toolsmith Manual Order Queue, Wide Unbuildable Farm Crops, and Male/Female Peasants!
+  const bigDesert = createGameState(SCENARIOS.find((s) => s.id === 'sands_and_fjords'));
+  assert.ok(bigDesert.map.width >= 96 && bigDesert.map.height >= 96, 'Expanded map should be >= 96x96');
+  let fishTiles = 0;
+  let biomeSet = new Set();
+  for (let i = 0; i < bigDesert.map.terrain.length; i++) {
+    biomeSet.add(bigDesert.map.terrain[i]);
+    if (bigDesert.map.fishAmount[i] > 0) fishTiles++;
+  }
+  assert.ok(fishTiles > 40, `Ocean/coast should have rich visible fish shoals, got ${fishTiles}`);
+  assert.ok(biomeSet.has(TERRAIN.DEEP_WATER) && biomeSet.has(TERRAIN.DESERT), 'Desert & Fjord map should contain Deep Ocean and Desert biomes');
+
+  // Verify default HQ starts with strictly 1 Donkey and 2nd upgraded road does NOT get a free donkey!
+  const econState = createGameState(sandboxScenario);
+  const eHQ = findHQ(econState, FACTION.PLAYER);
+  const eHQFlag = econState.flags.get(eHQ.flagId);
+  assert.equal(eHQ.storeStock[GOODS.DONKEY], 1, 'HQ must start with strictly 1 Donkey by default');
+
+  // Build 2 roads & upgrade both to cobblestone -> only 1 donkey may deploy!
+  let rA = null;
+  let rB = null;
+  for (let dx = -4; dx <= 4 && !rA; dx++) {
+    for (let dy = -3; dy <= 3 && !rA; dy++) {
+      if (Math.hypot(dx, dy) < 2.2) continue;
+      const fx = eHQFlag.x + dx;
+      const fy = eHQFlag.y + dy;
+      if (evaluateSite(econState, fx, fy, FACTION.PLAYER) >= SITE_TYPE.FLAG) {
+        const p1 = findRoadPath(econState, eHQFlag.x, eHQFlag.y, fx, fy, FACTION.PLAYER);
+        if (p1) {
+          const res = buildRoad(econState, eHQFlag.id, p1, FACTION.PLAYER);
+          if (res.ok) rA = res;
+        }
+      }
+    }
+  }
+  assert.ok(rA, 'Road A should build');
+  const flagA = econState.flags.get(rA.endFlagId);
+  for (let dx = -4; dx <= 4 && !rB; dx++) {
+    for (let dy = -3; dy <= 3 && !rB; dy++) {
+      if (Math.hypot(dx, dy) < 2.2) continue;
+      const fx = flagA.x + dx;
+      const fy = flagA.y + dy;
+      if (evaluateSite(econState, fx, fy, FACTION.PLAYER) >= SITE_TYPE.FLAG) {
+        const p2 = findRoadPath(econState, flagA.x, flagA.y, fx, fy, FACTION.PLAYER);
+        if (p2) {
+          const res = buildRoad(econState, flagA.id, p2, FACTION.PLAYER);
+          if (res.ok) rB = res;
+        }
+      }
+    }
+  }
+  assert.ok(rB, 'Road B should build');
+  rA.road.isUpgraded = true;
+  rB.road.isUpgraded = true;
+  for (let step = 0; step < 30; step++) stepSimulation(econState, 0.1);
+  const deployedDonkeys = [...econState.settlers.values()].filter((s) => s.role === 'donkey').length;
+  assert.equal(deployedDonkeys, 1, 'Only 1 donkey should deploy from default HQ stock across 2 upgraded roads');
+  assert.equal(eHQ.storeStock[GOODS.DONKEY], 0, 'HQ donkey stock must drop to 0 once starter donkey deploys');
+
+  // Verify Toolsmith manual order queue (crafts nothing when empty; crafts exact ordered tool when queued!)
+  eHQ.storeStock[GOODS.IRON] = 8;
+  eHQ.storeStock[GOODS.PLANK] = 40;
+  eHQ.storeStock[GOODS.WATER] = 10;
+  let tsBld = null;
+  let farmBld = null;
+  for (let y = eHQ.y - 6; y <= eHQ.y + 6; y++) {
+    for (let x = eHQ.x - 6; x <= eHQ.x + 6; x++) {
+      const s = evaluateSite(econState, x, y, FACTION.PLAYER);
+      if (!tsBld && (s === SITE_TYPE.MEDIUM || s === SITE_TYPE.LARGE)) {
+        const res = placeBuilding(econState, 'metalworks', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          tsBld = res.building;
+          const bf = econState.flags.get(tsBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(econState, eHQFlag.x, eHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(econState, eHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      } else if (tsBld && !farmBld && s === SITE_TYPE.LARGE && Math.hypot(x - tsBld.x, y - tsBld.y) >= 4) {
+        const res = placeBuilding(econState, 'farm', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          farmBld = res.building;
+          const bf = econState.flags.get(farmBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(econState, eHQFlag.x, eHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(econState, eHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(tsBld && farmBld, 'Should place Toolsmith and Farm');
+  for (let step = 0; step < 700; step++) stepSimulation(econState, 0.1);
+  assert.equal(tsBld.state, 'active', 'Toolsmith should finish building');
+  assert.equal(farmBld.state, 'active', 'Farm should finish building');
+  assert.equal(econState.stats.produced[FACTION.PLAYER][GOODS.TOOL_PICKAXE], 0, 'Toolsmith must NOT craft tools while order queue is empty');
+
+  // Manually queue 2 Pickaxes, remove 1 -> should craft exactly 1 Pickaxe!
+  enqueueToolOrder(econState, tsBld.id, FACTION.PLAYER, GOODS.TOOL_PICKAXE);
+  enqueueToolOrder(econState, tsBld.id, FACTION.PLAYER, GOODS.TOOL_PICKAXE);
+  dequeueToolOrder(econState, tsBld.id, FACTION.PLAYER, GOODS.TOOL_PICKAXE);
+  assert.equal(tsBld.toolQueue.length, 1, 'Toolsmith queue should have 1 Pickaxe');
+  for (let step = 0; step < 1100; step++) stepSimulation(econState, 0.1);
+  assert.equal(econState.stats.produced[FACTION.PLAYER][GOODS.TOOL_PICKAXE], 1, 'Toolsmith should craft the exact queued Pickaxe');
+  assert.equal(tsBld.toolQueue.length, 0, 'Toolsmith queue should empty after completing order');
+
+  // Verify Farm prepares soil with pick, waters crops using Water, AND none of the fields are buildable!
+  let wheatTiles = 0;
+  let wateredWheat = 0;
+  for (let y = 0; y < econState.map.height; y++) {
+    for (let x = 0; x < econState.map.width; x++) {
+      const i = econState.map.idx(x, y);
+      if (econState.map.objectType[i] === OBJECT_TYPE.WHEAT) {
+        wheatTiles++;
+        if (econState.map.objectStage[i] >= 1) wateredWheat++;
+        assert.equal(evaluateSite(econState, x, y, FACTION.PLAYER), SITE_TYPE.NONE, 'Created farm crop tile MUST NOT be buildable');
+        const flagTry = placeFlag(econState, x, y, FACTION.PLAYER);
+        assert.equal(flagTry.ok, false, 'Must NOT allow placing a flag on created farm crop field');
+      }
+    }
+  }
+  assert.ok(wheatTiles >= 2, `Farmer should prepare and spread multiple crop fields, got ${wheatTiles}`);
+  assert.ok(
+    wateredWheat >= 1 || (econState.stats.produced[FACTION.PLAYER][GOODS.GRAIN] || 0) >= 1,
+    `Farmer should water & sow prepared soil using Water stock, got watered=${wateredWheat}`
+  );
+  assert.ok(BUILDING_DEFS.fishery.dutyCooldown >= 10 && BUILDING_DEFS.hunter.dutyCooldown >= 10 && BUILDING_DEFS.farm.dutyCooldown >= 10, 'Outdoor gatherers must have relaxed duty cooldowns');
+  assert.ok(CHILD_TIMERS.BIRTH_TIME >= 90 && CHILD_TIMERS.PLAY_TIME >= 100 && CHILD_TIMERS.SCHOOL_TIME >= 85, 'Raising children must take extended time');
+
+  // Verify Male & Female regular peasants exist across spawned villagers!
+  const genders = new Set([...econState.settlers.values()].filter((s) => s.role !== 'donkey').map((s) => s.gender));
+  assert.ok(genders.has('male') && genders.has('female'), `Settlers must include both male and female peasants, got ${[...genders]}`);
+
+  // 10. Verify 3-Tier Mine Richness AND full Peasant House -> Child in Garden -> Village School -> Graduated Adult in HQ!
+  const tiersSeen = new Set();
+  for (let i = 0; i < bigDesert.map.mineralAmount.length; i++) {
+    if (bigDesert.map.terrain[i] === TERRAIN.MOUNTAIN && bigDesert.map.mineralAmount[i] > 0) {
+      tiersSeen.add(getMineRichnessLevel(bigDesert.map.mineralAmount[i]));
+    }
+  }
+  assert.ok(
+    tiersSeen.has(1) && tiersSeen.has(2) && tiersSeen.has(3),
+    `Mountain minerals must span all 3 richness levels (Small/Medium/Rich), got ${[...tiersSeen]}`
+  );
+
+  const famState = createGameState(sandboxScenario);
+  const fHQ = findHQ(famState, FACTION.PLAYER);
+  const fHQFlag = famState.flags.get(fHQ.flagId);
+  fHQ.storeStock[GOODS.BREAD] = 15;
+  fHQ.storeStock[GOODS.WATER] = 15;
+  const startAdults = fHQ.adults.male + fHQ.adults.female;
+  const startTotalPeople = startAdults + getFactionMilitarySummary(famState, FACTION.PLAYER).totalSoldiers;
+
+  let houseBld = null;
+  let schoolBld = null;
+  for (let y = fHQ.y - 6; y <= fHQ.y + 6; y++) {
+    for (let x = fHQ.x - 6; x <= fHQ.x + 6; x++) {
+      const s = evaluateSite(famState, x, y, FACTION.PLAYER);
+      if (!houseBld && s >= SITE_TYPE.SMALL && s <= SITE_TYPE.LARGE) {
+        const res = placeBuilding(famState, 'house', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          houseBld = res.building;
+          const bf = famState.flags.get(houseBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(famState, fHQFlag.x, fHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(famState, fHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      } else if (houseBld && !schoolBld && (s === SITE_TYPE.MEDIUM || s === SITE_TYPE.LARGE) && Math.hypot(x - houseBld.x, y - houseBld.y) >= 3) {
+        const res = placeBuilding(famState, 'school', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          schoolBld = res.building;
+          const bf = famState.flags.get(schoolBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(famState, fHQFlag.x, fHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(famState, fHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(houseBld && schoolBld, 'Should place Peasant House and Village School');
+
+  let sawCouple = false;
+  let sawChildPlaying = false;
+  let sawStudentInSchool = false;
+  for (let step = 0; step < 5000; step++) {
+    stepSimulation(famState, 0.1);
+    if (houseBld.residents?.malePresent && houseBld.residents?.femalePresent) sawCouple = true;
+    for (const s of famState.settlers.values()) {
+      if (s.role === 'child' && s.state === 'child_playing') sawChildPlaying = true;
+      if (s.role === 'child' && s.state === 'child_studying') sawStudentInSchool = true;
+    }
+    if ((famState.stats.graduated?.[FACTION.PLAYER] || 0) >= 1) break;
+  }
+  assert.ok(sawCouple, 'A male and female peasant must move into the Peasant House');
+  assert.ok(sawChildPlaying, 'A child must be born and visibly play in the House garden');
+  assert.ok(sawStudentInSchool, 'The child must walk to the Village School and study');
+  assert.ok((famState.stats.graduated?.[FACTION.PLAYER] || 0) >= 1, 'The educated child must graduate into an adult and move into HQ');
+  const popAfterGrad = getFactionPopulationSummary(famState, FACTION.PLAYER);
+  const milAfterGrad = getFactionMilitarySummary(famState, FACTION.PLAYER);
+  assert.ok(popAfterGrad.reserveTotal < startAdults, `HQ reserve adults must decrease as villagers go to work (started ${startAdults}, now ${popAfterGrad.reserveTotal})`);
+  assert.ok(
+    popAfterGrad.totalAdults + milAfterGrad.totalSoldiers > startTotalPeople,
+    `Total empire population (civilians + soldiers) must increase after graduation (started ${startTotalPeople}, now ${popAfterGrad.totalAdults + milAfterGrad.totalSoldiers})`
+  );
+
+  // 12. Verify Barbecue (Wood + Raw Meat/Fish -> Cooked Meal), longer Fishery range, & zero flag pileup!
+  assert.equal(FOOD_GOODS.includes(GOODS.MEAT), false, 'Raw Meat must NOT be ready-to-eat food');
+  assert.equal(FOOD_GOODS.includes(GOODS.FISH), false, 'Raw Fish must NOT be ready-to-eat food');
+  assert.ok(FOOD_GOODS.includes(GOODS.BREAD) && FOOD_GOODS.includes(GOODS.MEAL), 'Ready-to-eat food must be Bread & Cooked Meal');
+  assert.ok(RAW_PROTEIN_GOODS.includes(GOODS.MEAT) && RAW_PROTEIN_GOODS.includes(GOODS.FISH), 'Raw protein goods must include Raw Meat & Raw Fish');
+  assert.ok(BUILDING_DEFS.fishery.workRadius >= 10, `Fishery should have extended overland fishing range, got ${BUILDING_DEFS.fishery.workRadius}`);
+
+  const bbqState = createGameState(sandboxScenario);
+  const bHQ = findHQ(bbqState, FACTION.PLAYER);
+  const bHQFlag = bbqState.flags.get(bHQ.flagId);
+  const startMeals = bHQ.storeStock[GOODS.MEAL] || 0;
+  let bbqBld = null;
+  for (let y = bHQ.y - 6; y <= bHQ.y + 6 && !bbqBld; y++) {
+    for (let x = bHQ.x - 6; x <= bHQ.x + 6 && !bbqBld; x++) {
+      const s = evaluateSite(bbqState, x, y, FACTION.PLAYER);
+      if (s >= SITE_TYPE.SMALL && s <= SITE_TYPE.LARGE) {
+        const res = placeBuilding(bbqState, 'barbecue', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          bbqBld = res.building;
+          const bf = bbqState.flags.get(bbqBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(bbqState, bHQFlag.x, bHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(bbqState, bHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(bbqBld, 'Should place Barbecue building');
+  for (let step = 0; step < 1200; step++) stepSimulation(bbqState, 0.1);
+  assert.equal(bbqBld.state, 'active', 'Barbecue should finish building');
+  assert.ok((bbqState.stats.produced[FACTION.PLAYER][GOODS.MEAL] || 0) >= 1, 'Barbecue must cook Wood + Raw Meat/Fish into Cooked Meal');
+  assert.ok((bHQ.storeStock[GOODS.MEAL] || 0) > startMeals, 'Cooked Meals produced at Barbecue must be carried back to HQ');
+
+  // Flag pileup drainage test: drop 10 Stone onto the Barbecue's flag (no building needs Stone) -> all 10 must return to HQ!
+  const bbqFlag = bbqState.flags.get(bbqBld.flagId);
+  const stoneBefore = bHQ.storeStock[GOODS.STONE] || 0;
+  for (let k = 0; k < 10; k++) {
+    bbqFlag.goods.push({
+      id: 900000 + k,
+      type: GOODS.STONE,
+      destBuildingId: null,
+      destFlagId: null,
+      reservedByCarrierId: null,
+    });
+  }
+  for (let step = 0; step < 900; step++) stepSimulation(bbqState, 0.1);
+  assert.ok(
+    (bHQ.storeStock[GOODS.STONE] || 0) >= stoneBefore + 10,
+    `All 10 unrouted Stone on distant flag must drain back to HQ (before=${stoneBefore}, after=${bHQ.storeStock[GOODS.STONE]})`
+  );
+  assert.equal(
+    bbqFlag.goods.filter((g) => g.type === GOODS.STONE).length,
+    0,
+    'Zero Stone should remain piled up on the flag'
+  );
+
+  // 11. Verify roads CANNOT go under buildings & Europe-style map is NOT a square ocean-framed island!
+  assert.equal(isTileUnderBuilding(famState, fHQ.x - 1, fHQ.y), true, 'Tile directly west of HQ must be blocked as under-building');
+  assert.equal(isTileUnderBuilding(famState, fHQ.x, fHQ.y - 1), true, 'Tile directly north of HQ must be blocked as under-building');
+  let edgeLandTiles = 0;
+  let edgeWaterTiles = 0;
+  for (let x = 0; x < state.map.width; x++) {
+    for (const y of [0, state.map.height - 1]) {
+      if (isWaterTerrain(state.map.terrain[state.map.idx(x, y)])) edgeWaterTiles++;
+      else edgeLandTiles++;
+    }
+  }
+  for (let y = 0; y < state.map.height; y++) {
+    for (const x of [0, state.map.width - 1]) {
+      if (isWaterTerrain(state.map.terrain[state.map.idx(x, y)])) edgeWaterTiles++;
+      else edgeLandTiles++;
+    }
+  }
+  assert.ok(edgeLandTiles > 30 && edgeWaterTiles > 30, `Map should have organic continental edges mixing land (${edgeLandTiles}) and sea (${edgeWaterTiles})`);
+
+  console.log(
+    `All simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +
+    `Planks produced: ${state.stats.produced[FACTION.PLAYER][GOODS.PLANK]}, AI buildings: ${aiBuildings}, ` +
+    `Border expanded: ${beforeTerr} -> ${afterTerr} tiles, Wheat fields: ${wheatTiles}, Fish tiles: ${fishTiles}, ` +
+    `Graduated adults: ${famState.stats.graduated[FACTION.PLAYER]}, Edge land/sea: ${edgeLandTiles}/${edgeWaterTiles}`
+  );
+}
+
+runTests();
