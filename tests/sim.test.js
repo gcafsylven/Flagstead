@@ -912,6 +912,32 @@ function runTests() {
   assert.equal(isTileUnderBuilding(slowRoadState, srHQ.x + 1, srHQ.y), true, 'HQ East wall tile must be blocked from roads');
   assert.equal(doesRoadEdgeCutBuilding(slowRoadState, srHQ.x - 1, srHQ.y - 1, srHQ.x + 1, srHQ.y - 1), true, 'Road edge across HQ roof must be blocked');
 
+  // Verify forgiving tight-space road routing: Well SW of HQ must NOT force a huge detour around East of HQ
+  const tightState = createGameState(sandboxScenario);
+  const tHQ = findHQ(tightState, FACTION.PLAYER);
+  const tHQFlag = tightState.flags.get(tHQ.flagId);
+  const clearTile = (tx, ty) => {
+    const ti = tightState.map.idx(tx, ty);
+    if (tightState.map.inBounds(tx, ty)) {
+      tightState.map.owner[ti] = FACTION.PLAYER;
+      tightState.map.terrain[ti] = TERRAIN.MEADOW;
+      if (!tightState.buildingAt.has(ti)) tightState.map.objectType[ti] = OBJECT_TYPE.NONE;
+    }
+  };
+  for (let dy = -2; dy <= 3; dy++) {
+    for (let dx = -4; dx <= 2; dx++) clearTile(tHQ.x + dx, tHQ.y + dy);
+  }
+  const wellRes = placeBuilding(tightState, 'well', tHQ.x - 3, tHQ.y + 1, FACTION.PLAYER);
+  assert.equal(wellRes.ok, true, `Should place test well SW of HQ: ${wellRes.reason || 'ok'}`);
+  const tightTargetX = tHQ.x - 2;
+  const tightTargetY = tHQ.y - 1;
+  const tightPath = findRoadPath(tightState, tHQFlag.x, tHQFlag.y, tightTargetX, tightTargetY, FACTION.PLAYER);
+  assert.ok(tightPath, 'Should find a road path threading between Well and HQ');
+  assert.ok(
+    tightPath.length <= 7,
+    `Tight-corridor road between Well and HQ must stay short (<=7 steps), got ${tightPath.length}`
+  );
+
   // Verify returning carpenters walk back along connected roads instead of cutting straight across grass!
   const carpState = createGameState(sandboxScenario);
   const cHQ = findHQ(carpState, FACTION.PLAYER);

@@ -757,8 +757,11 @@ export function isTileUnderBuilding(state, x, y) {
   const idx = map.idx(x, y);
   if (state.buildingAt.has(idx)) return true;
 
-  // 1. Immediate ring around any building: block NW, NE (behind roof) and W, E (side walls)
-  //    so roads never cut through the structure! Keep SE (door flag) and SW (front yard) open.
+  // 1. Immediate ring around any building:
+  //    - Small/mine buildings only reserve their own footprint tile (doesRoadEdgeCutBuilding
+  //      prevents segments from crossing their roofs/walls), keeping narrow corridors open.
+  //    - Medium/Large buildings reserve behind their roof (y < bld.y), leaving W/E gaps open.
+  //    - Headquarters reserves NW/NE/W/E (y <= bld.y). Keep SE (door flag) and SW open.
   const nbs = getNeighbors(x, y, map.width, map.height);
   for (const nb of nbs) {
     const bldId = state.buildingAt.get(map.idx(nb.x, nb.y));
@@ -767,21 +770,25 @@ export function isTileUnderBuilding(state, x, y) {
     if (!bld) continue;
     const se = getSENeighbor(bld.x, bld.y);
     if (x === se.x && y === se.y) continue;
-    // Block back roof (y < bld.y) and both left/right walls (y === bld.y)
-    if (y <= bld.y) return true;
+    const sz = BUILDING_DEFS[bld.type]?.size;
+    if (sz === SITE_TYPE.SMALL || sz === SITE_TYPE.MINE) {
+      continue;
+    } else if (bld.type === 'headquarters') {
+      if (y <= bld.y) return true;
+    } else {
+      if (y < bld.y) return true;
+    }
   }
 
-  // 2. Tall Headquarters & Large keeps also shield the roof/tower tiles behind them
+  // 2. Tall Headquarters & Large keeps shield only the high roof/tower tile directly behind them
   for (const bld of state.buildings.values()) {
     const dx = x - bld.x;
     const dy = y - bld.y;
     const sz = BUILDING_DEFS[bld.type]?.size;
     if (bld.type === 'headquarters') {
-      if (dy === -2 && Math.abs(dx) <= 1) return true;
-      if (dy === -1 && Math.abs(dx) <= 2) return true;
-      if (dy === 0 && Math.abs(dx) === 2) return true;
+      if (dy === -2 && dx === 0) return true;
     } else if (sz === SITE_TYPE.LARGE) {
-      if (dy === -2 && Math.abs(dx) <= 1) return true;
+      if (dy === -2 && dx === 0) return true;
     }
   }
 
@@ -806,9 +813,9 @@ export function doesRoadEdgeCutBuilding(state, ax, ay, bx, by) {
 
     const bPos = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
     const def = BUILDING_DEFS[bld.type];
-    const halfW = bld.type === 'headquarters' ? 62 : def?.size === SITE_TYPE.LARGE ? 42 : def?.size === SITE_TYPE.MEDIUM ? 32 : 26;
-    const topY = bld.type === 'headquarters' ? bPos.wy - 56 : def?.size === SITE_TYPE.LARGE ? bPos.wy - 48 : def?.size === SITE_TYPE.MEDIUM ? bPos.wy - 34 : bPos.wy - 28;
-    const botY = bPos.wy + 12;
+    const halfW = bld.type === 'headquarters' ? 46 : def?.size === SITE_TYPE.LARGE ? 30 : def?.size === SITE_TYPE.MEDIUM ? 22 : 18;
+    const topY = bld.type === 'headquarters' ? bPos.wy - 54 : def?.size === SITE_TYPE.LARGE ? bPos.wy - 42 : def?.size === SITE_TYPE.MEDIUM ? bPos.wy - 34 : bPos.wy - 34;
+    const botY = bld.type === 'headquarters' ? bPos.wy + 6 : def?.size === SITE_TYPE.LARGE ? bPos.wy + 5 : def?.size === SITE_TYPE.MEDIUM ? bPos.wy + 4 : bPos.wy + 2;
     if (mx > bPos.wx - halfW && mx < bPos.wx + halfW && my > topY && my < botY) {
       return true;
     }

@@ -57,9 +57,9 @@ function makeSoftStamp(rgb, coreAlpha, midStop = 0.45, midAlpha = null, grain = 
       g.globalCompositeOperation = 'source-in';
       g.fillStyle = pat;
       g.fillRect(0, 0, sz, sz);
-      // Tint slightly toward biome hue so SAND / DESERT / DRYLAND / MOUNTAIN stay distinct
+      // Tint subtly toward biome hue so SAND / DESERT / DRYLAND / MOUNTAIN stay distinct
       g.globalCompositeOperation = 'source-atop';
-      g.fillStyle = `rgba(${r},${gr},${b},0.32)`;
+      g.fillStyle = `rgba(${r},${gr},${b},0.10)`;
       g.fillRect(0, 0, sz, sz);
       g.globalCompositeOperation = 'source-over';
       return c;
@@ -112,16 +112,14 @@ function makeGaussianStamp(rgb, coreAlpha) {
 
 function getTerrainStamps() {
   if (terrainStamps) return terrainStamps;
-  const meadowImg = getTerrainImage('meadow');
-  const highlandImg = getTerrainImage('highland');
   const swampImg = getTerrainImage('swamp');
   const drylandImg = getTerrainImage('dryland');
   const sandImg = getTerrainImage('sand');
   const rockImg = getTerrainImage('rock');
   const snowImg = getTerrainImage('snow');
   terrainStamps = {
-    [TERRAIN.MEADOW]:     makeSoftStamp([124, 174, 62],  0.72, 0.50, 0.42, 0, meadowImg, 0.42),
-    [TERRAIN.HIGHLAND]:   makeSoftStamp([68, 106, 52],   0.74, 0.50, 0.44, 0, highlandImg, 0.42),
+    meadowTint:           makeGaussianStamp([206, 232, 112], 0.36),
+    highlandTint:         makeGaussianStamp([122, 166, 116], 0.40),
     [TERRAIN.SWAMP]:      makeSoftStamp([56, 86, 56],    0.84, 0.52, 0.52, 0.04, swampImg, 0.44),
     [TERRAIN.DRYLAND]:    makeSoftStamp([168, 142, 82],  0.86, 0.52, 0.54, 0.04, drylandImg, 0.44),
     [TERRAIN.DESERT]:     makeSoftStamp([218, 184, 112], 0.96, 0.56, 0.72, 0.06, sandImg, 0.46),
@@ -130,14 +128,14 @@ function getTerrainStamps() {
     [TERRAIN.SNOW]:       makeSoftStamp([234, 242, 248], 0.98, 0.56, 0.76, 0.02, snowImg, 0.46),
     [TERRAIN.WATER]:      makeSoftStamp([42, 126, 182],  0.98, 0.58, 0.78),
     [TERRAIN.DEEP_WATER]: makeSoftStamp([20, 72, 132],   1.00, 0.62, 0.85),
-    sunLight:             makeGaussianStamp([255, 248, 192], 0.34),
-    hillShadow:           makeGaussianStamp([12, 30, 12],    0.48),
-    crestGlow:            makeGaussianStamp([255, 252, 210], 0.16),
-    valleyAO:             makeGaussianStamp([14, 34, 18],    0.20),
-    earthPatch:           makeSoftStamp([122, 102, 70],  0.34, 0.48, 0.18, 0.05),
-    mossPatch:            makeSoftStamp([58, 86, 40],    0.28, 0.50, 0.15, 0.03),
-    sunMeadow:            makeSoftStamp([168, 166, 86],  0.22, 0.50, 0.12, 0.02),
-    forestFloor:          makeSoftStamp([76, 68, 42],    0.42, 0.50, 0.22, 0.05),
+    sunLight:             makeGaussianStamp([255, 248, 198], 0.44),
+    hillShadow:           makeGaussianStamp([88, 108, 82],   0.56),
+    crestGlow:            makeGaussianStamp([255, 252, 215], 0.24),
+    valleyAO:             makeGaussianStamp([112, 130, 102], 0.34),
+    earthPatch:           makeGaussianStamp([168, 148, 114], 0.38),
+    mossPatch:            makeGaussianStamp([126, 154, 102], 0.34),
+    sunMeadow:            makeGaussianStamp([216, 224, 118], 0.30),
+    forestFloor:          makeGaussianStamp([118, 108, 82],  0.48),
     fogDim:               makeSoftStamp([14, 18, 24],   0.46, 0.58, 0.30),
     fogBlack:             makeSoftStamp([20, 24, 30],   1.00, 0.68, 0.94),
   };
@@ -332,7 +330,15 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
         const st = stamps[t];
         if (st) cctx.drawImage(st, pos.wx - waterRx, pos.wy - waterRy, waterRx * 2, waterRy * 2);
       } else {
-        if (t !== TERRAIN.GRASS && stamps[t]) {
+        if (t === TERRAIN.MEADOW && stamps.meadowTint) {
+          cctx.globalCompositeOperation = 'soft-light';
+          cctx.drawImage(stamps.meadowTint, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
+          cctx.globalCompositeOperation = 'source-over';
+        } else if (t === TERRAIN.HIGHLAND && stamps.highlandTint) {
+          cctx.globalCompositeOperation = 'multiply';
+          cctx.drawImage(stamps.highlandTint, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
+          cctx.globalCompositeOperation = 'source-over';
+        } else if (t !== TERRAIN.GRASS && stamps[t]) {
           cctx.drawImage(stamps[t], pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
         }
         // Deterministic macro-variation & subtle natural imperfections baked per chunk (0 FPS cost!)
@@ -345,49 +351,69 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
           const macroWave = Math.sin(x * 0.23 + y * 0.17) * 0.5 + Math.cos(x * 0.13 - y * 0.29) * 0.5;
 
           if (macroWave > 0.32 && stamps.sunMeadow) {
-            cctx.globalAlpha = Math.min(0.65, (macroWave - 0.30) * 0.9);
+            cctx.globalCompositeOperation = 'soft-light';
+            cctx.globalAlpha = Math.min(0.85, (macroWave - 0.30) * 1.15);
             cctx.drawImage(stamps.sunMeadow, pos.wx + ox - landRx * 1.15, pos.wy + oy - landRy * 1.15, landRx * 2.3, landRy * 2.3);
           } else if (macroWave < -0.32 && stamps.mossPatch) {
-            cctx.globalAlpha = Math.min(0.62, (-macroWave - 0.30) * 0.85);
+            cctx.globalCompositeOperation = 'multiply';
+            cctx.globalAlpha = Math.min(0.82, (-macroWave - 0.30) * 1.1);
             cctx.drawImage(stamps.mossPatch, pos.wx + ox - landRx * 1.1, pos.wy + oy - landRy * 1.1, landRx * 2.2, landRy * 2.2);
           }
           if (rVal > 0.84 && stamps.earthPatch) {
-            cctx.globalAlpha = 0.52 + (rVal - 0.84) * 2.2;
+            cctx.globalCompositeOperation = 'multiply';
+            cctx.globalAlpha = 0.58 + (rVal - 0.84) * 2.0;
             cctx.drawImage(stamps.earthPatch, pos.wx + ox - landRx * 0.72, pos.wy + oy - landRy * 0.65, landRx * 1.44, landRy * 1.30);
           }
           if (isTree(map.objectType[i]) && stamps.forestFloor) {
-            cctx.globalAlpha = 0.72;
+            cctx.globalCompositeOperation = 'multiply';
+            cctx.globalAlpha = 0.78;
             cctx.drawImage(stamps.forestFloor, pos.wx - landRx * 0.78, pos.wy - landRy * 0.68, landRx * 1.56, landRy * 1.36);
           }
+          cctx.globalCompositeOperation = 'source-over';
           cctx.globalAlpha = 1.0;
 
-          // Subtle hand-painted grass-blade, clover, dried-straw & limestone micro-flecks
-          if (rVal > 0.22) {
-            const specks = rVal > 0.72 ? 4 : rVal > 0.45 ? 2 : 1;
+          // Subtle hand-painted grass-blade V-tufts, clover, dried-straw & limestone micro-flecks
+          if (rVal > 0.16) {
+            const specks = rVal > 0.68 ? 5 : rVal > 0.40 ? 3 : 1;
             for (let k = 0; k < specks; k++) {
               const sk = Math.imul(h ^ (k * 2654435761), 1597334677) >>> 0;
               const sx = pos.wx + ((sk & 0xff) / 255 - 0.5) * (TILE_W * 0.92);
               const sy = pos.wy + (((sk >>> 8) & 0xff) / 255 - 0.5) * (TILE_H * 0.95);
               const kind = (sk >>> 16) & 7;
-              if (kind < 3) {
-                cctx.fillStyle = 'rgba(182, 168, 92, 0.34)'; // dry straw / golden tuft
-                cctx.fillRect(sx, sy, 2.2, 1.1);
-              } else if (kind < 5) {
-                cctx.fillStyle = 'rgba(46, 72, 30, 0.28)'; // dark moss tuft
-                cctx.fillRect(sx, sy, 2.6, 1.4);
-              } else if (kind === 5) {
-                cctx.fillStyle = 'rgba(196, 188, 162, 0.38)'; // minute pebble
+              if (kind < 2) {
+                // Crisp sunlit grass-blade V-tuft
+                cctx.strokeStyle = 'rgba(148, 186, 78, 0.42)';
+                cctx.lineWidth = 0.9;
                 cctx.beginPath();
-                cctx.arc(sx, sy, 0.95, 0, Math.PI * 2);
-                cctx.fill();
-              } else if (kind === 6) {
-                cctx.fillStyle = 'rgba(242, 232, 182, 0.42)'; // tiny daisy/clover fleck
+                cctx.moveTo(sx - 1.4, sy - 2.2);
+                cctx.lineTo(sx, sy + 0.8);
+                cctx.lineTo(sx + 1.5, sy - 1.9);
+                cctx.stroke();
+              } else if (kind === 2) {
+                // Deep emerald under-blade tuft
+                cctx.strokeStyle = 'rgba(42, 70, 26, 0.36)';
+                cctx.lineWidth = 1.0;
+                cctx.beginPath();
+                cctx.moveTo(sx - 1.3, sy - 2.0);
+                cctx.lineTo(sx, sy + 0.7);
+                cctx.lineTo(sx + 1.3, sy - 2.2);
+                cctx.stroke();
+              } else if (kind < 5) {
+                cctx.fillStyle = 'rgba(182, 168, 92, 0.32)'; // dry straw / golden tuft
+                cctx.fillRect(sx, sy, 2.0, 1.0);
+              } else if (kind === 5) {
+                cctx.fillStyle = 'rgba(196, 188, 162, 0.36)'; // minute pebble
                 cctx.beginPath();
                 cctx.arc(sx, sy, 0.9, 0, Math.PI * 2);
                 cctx.fill();
+              } else if (kind === 6) {
+                cctx.fillStyle = 'rgba(242, 232, 182, 0.40)'; // tiny daisy/clover fleck
+                cctx.beginPath();
+                cctx.arc(sx, sy, 0.85, 0, Math.PI * 2);
+                cctx.fill();
               } else {
-                cctx.fillStyle = 'rgba(104, 84, 56, 0.30)'; // loam speck
-                cctx.fillRect(sx, sy, 2.4, 1.3);
+                cctx.fillStyle = 'rgba(104, 84, 56, 0.28)'; // loam speck
+                cctx.fillRect(sx, sy, 2.2, 1.2);
               }
             }
           }
@@ -403,15 +429,18 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
         const crest = elev - (eL + eR + eU + eD) * 0.25;
         const mag = Math.abs(lit);
         if (mag > 0.10) {
-          cctx.globalAlpha = Math.min(1.0, Math.pow((mag - 0.08) * 0.62, 0.85));
+          cctx.globalCompositeOperation = lit > 0 ? 'soft-light' : 'multiply';
+          cctx.globalAlpha = Math.min(1.0, Math.pow((mag - 0.08) * 0.68, 0.85));
           const st = lit > 0 ? stamps.sunLight : stamps.hillShadow;
           if (st) cctx.drawImage(st, pos.wx - shadeRx, pos.wy - shadeRy, shadeRx * 2, shadeRy * 2);
         }
         if (Math.abs(crest) > 0.14) {
-          cctx.globalAlpha = Math.min(0.85, (Math.abs(crest) - 0.12) * 0.65);
+          cctx.globalCompositeOperation = crest > 0 ? 'soft-light' : 'multiply';
+          cctx.globalAlpha = Math.min(0.85, (Math.abs(crest) - 0.12) * 0.72);
           const st = crest > 0 ? stamps.crestGlow : stamps.valleyAO;
           if (st) cctx.drawImage(st, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
         }
+        cctx.globalCompositeOperation = 'source-over';
         cctx.globalAlpha = 1.0;
       }
 

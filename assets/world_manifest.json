@@ -4,15 +4,15 @@
   "terrain": {
     "grass": {
       "base": "assets/terrain/grass.png",
-      "tileScale": 0.48
+      "tileScale": 0.34
     },
     "meadow": {
       "base": "assets/terrain/meadow_tex.png",
-      "tileScale": 0.48
+      "tileScale": 0.34
     },
     "highland": {
       "base": "assets/terrain/highland_tex.png",
-      "tileScale": 0.48
+      "tileScale": 0.34
     },
     "dryland": {
       "base": "assets/terrain/dryland_tex.png",

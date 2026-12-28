@@ -113,18 +113,20 @@ function blendWrap(rgba, x, y, r, g, b, a) {
 }
 
 function stampBlade(rgba, x, y, len, angle, width, r, g, b, a) {
-  const steps = Math.max(2, Math.ceil(len * 1.4));
+  const steps = Math.max(3, Math.ceil(len * 1.65));
+  const curve = (angle > -Math.PI * 0.5 ? 1 : -1) * 0.34;
   for (let s = 0; s <= steps; s++) {
     const t = s / steps;
-    const bend = t * t * 0.28;
+    const bend = t * t * curve;
     const px = x + Math.cos(angle + bend) * (len * t);
     const py = y + Math.sin(angle + bend) * (len * t);
-    const bright = 0.85 + t * 0.35;
-    const alpha = a * (1 - t * 0.55);
-    const rw = width * (1 - t * 0.65);
+    // Rich dark root -> crisp sunlit tip for sharp botanical grass definition
+    const bright = 0.62 + t * 0.62;
+    const alpha = a * (1 - t * 0.32);
+    const rw = width * (1 - t * 0.72);
     blendWrap(rgba, px, py, r * bright, g * bright, b * bright, alpha);
-    if (rw > 0.6) {
-      blendWrap(rgba, px + 1, py, r * bright, g * bright, b * bright, alpha * 0.45);
+    if (rw > 0.75) {
+      blendWrap(rgba, px + 0.85, py, r * bright * 0.92, g * bright * 0.92, b * bright * 0.92, alpha * 0.52);
     }
   }
 }
@@ -154,10 +156,11 @@ function makeGrassLike(seed, opts) {
       const macro = fbm(u + warpX, v + warpY, 3, 4, seed);
       const mid = fbm(u + warpY * 0.5, v - warpX * 0.5, 9, 3, seed + 17);
       const micro = fbm(u, v, 24, 2, seed + 41);
+      const micro2 = fbm(u, v, 64, 2, seed + 89);
       const dryMask = Math.max(0, fbm(u - warpX, v + warpY, 4, 3, seed + 229) - 0.56) * 2.1;
-      const loam = Math.max(0, 0.45 - macro) * 1.95 + Math.max(0, 0.36 - mid) * 0.85;
-      const moss = Math.max(0, macro - 0.58) * 1.6;
-      const mix = Math.min(1, Math.max(0, macro * 0.50 + mid * 0.34 + micro * 0.16));
+      const loam = Math.max(0, 0.44 - macro) * 1.85 + Math.max(0, 0.35 - mid) * 0.95;
+      const moss = Math.max(0, macro - 0.57) * 1.7;
+      const mix = Math.min(1, Math.max(0, macro * 0.44 + mid * 0.36 + micro * 0.20));
       let r = lerp(opts.dark[0], opts.lit[0], mix);
       let g = lerp(opts.dark[1], opts.lit[1], mix);
       let b = lerp(opts.dark[2], opts.lit[2], mix);
@@ -179,41 +182,91 @@ function makeGrassLike(seed, opts) {
         g = lerp(g, opts.soil[1], l);
         b = lerp(b, opts.soil[2], l);
       }
+      // High-frequency crisp soil/blade brightness grain (±7%) so zero flat patches exist
+      const grainMod = 1 + (micro2 - 0.5) * 0.14;
       const i = (y * SZ + x) * 4;
-      rgba[i] = clamp255(r);
-      rgba[i + 1] = clamp255(g);
-      rgba[i + 2] = clamp255(b);
+      rgba[i] = clamp255(r * grainMod);
+      rgba[i + 1] = clamp255(g * grainMod);
+      rgba[i + 2] = clamp255(b * grainMod);
       rgba[i + 3] = 255;
     }
   }
   const rng = seededRng(seed + 999);
-  // Broad soft painterly dabs (breaks up flatness without sharp pixel noise)
-  for (let k = 0; k < (opts.dabs || 650); k++) {
-    const cx = rng() * SZ, cy = rng() * SZ;
-    const rx = 5 + rng() * 14, ry = 3 + rng() * 7;
-    const tone = rng();
-    const col = tone < 0.35 ? opts.dark : tone < 0.68 ? opts.lit : (opts.dry || opts.soil);
-    stampPebble(rgba, cx, cy, rx, ry, col[0], col[1], col[2], 0.08 + rng() * 0.09);
-  }
-  // Clustered directional painted grass tufts & dried golden wisps
-  for (let k = 0; k < opts.blades; k++) {
+  // Layer 1: Crisp dark root crevices for tactile depth
+  const darkCount = Math.round(opts.blades * 0.38);
+  for (let k = 0; k < darkCount; k++) {
     const bx = rng() * SZ;
     const by = rng() * SZ;
-    const tuftN = 2 + Math.floor(rng() * 3);
-    const kind = rng();
-    const col = kind < 0.36 ? opts.bladeDark : kind < 0.78 ? opts.bladeLit : (opts.dry || opts.bladeLit);
+    const tuftN = 2 + Math.floor(rng() * 2);
     for (let t = 0; t < tuftN; t++) {
-      const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.45;
-      const len = 3.0 + rng() * opts.bladeLen;
-      stampBlade(rgba, bx + (rng() - 0.5) * 5, by + (rng() - 0.5) * 2.5, len, ang, 0.75 + rng() * 0.45, col[0], col[1], col[2], 0.16 + rng() * 0.22);
+      const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.4;
+      const len = 2.8 + rng() * 2.4;
+      stampBlade(
+        rgba,
+        bx + (rng() - 0.5) * 3.5,
+        by + (rng() - 0.5) * 1.8,
+        len,
+        ang,
+        0.95 + rng() * 0.35,
+        opts.bladeDark[0], opts.bladeDark[1], opts.bladeDark[2],
+        0.36 + rng() * 0.16
+      );
     }
   }
-  // Small clover / dark moss cushions
-  for (let k = 0; k < (opts.clovers || 160); k++) {
+  // Layer 2: Mid-tone clustered meadow tufts fanning out from shared roots
+  const midCount = Math.round(opts.blades * 0.65);
+  for (let k = 0; k < midCount; k++) {
+    const bx = rng() * SZ;
+    const by = rng() * SZ;
+    const tuftN = 3 + Math.floor(rng() * 2);
+    const toneT = rng();
+    const cr = lerp(opts.dark[0], opts.bladeLit[0], toneT * 0.85);
+    const cg = lerp(opts.dark[1], opts.bladeLit[1], toneT * 0.85);
+    const cb = lerp(opts.dark[2], opts.bladeLit[2], toneT * 0.85);
+    for (let t = 0; t < tuftN; t++) {
+      const fan = (t / (tuftN - 1) - 0.5) * 1.35 + (rng() - 0.5) * 0.35;
+      const ang = -Math.PI * 0.5 + fan;
+      const len = 4.0 + rng() * 4.0;
+      stampBlade(
+        rgba,
+        bx + (t - (tuftN - 1) * 0.5) * 1.1,
+        by + (rng() - 0.5) * 1.4,
+        len,
+        ang,
+        0.85 + rng() * 0.38,
+        cr, cg, cb,
+        0.42 + rng() * 0.22
+      );
+    }
+  }
+  // Layer 3: Crisp sunlit golden-green blade tips & dry wisps
+  const tipCount = Math.round(opts.blades * 0.40);
+  const dryCol = opts.dry || opts.bladeLit;
+  for (let k = 0; k < tipCount; k++) {
+    const bx = rng() * SZ;
+    const by = rng() * SZ;
+    const isDry = rng() < 0.24;
+    const cr = isDry ? dryCol[0] * 1.08 : opts.bladeLit[0] * 1.12;
+    const cg = isDry ? dryCol[1] * 1.08 : opts.bladeLit[1] * 1.10;
+    const cb = isDry ? dryCol[2] * 0.98 : opts.bladeLit[2] * 0.96;
+    const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.3;
+    const len = 3.0 + rng() * 2.8;
+    stampBlade(rgba, bx, by, len, ang, 0.72 + rng() * 0.32, cr, cg, cb, 0.38 + rng() * 0.18);
+  }
+  // Crisp trefoil clover clusters (3 leaves at 120° with dark rim shadow + bright center)
+  for (let k = 0; k < (opts.clovers || 260); k++) {
     const cx = rng() * SZ, cy = rng() * SZ;
     const col = opts.moss || opts.dark;
+    const baseAng = rng() * Math.PI * 2;
+    const dist = 1.45 + rng() * 0.65;
     for (let c = 0; c < 3; c++) {
-      stampPebble(rgba, cx + (rng() - 0.5) * 4, cy + (rng() - 0.5) * 2.6, 1.4 + rng() * 1.5, 1.0 + rng() * 1.1, col[0] + 6, col[1] + 12, col[2], 0.22 + rng() * 0.14);
+      const a = baseAng + (c * Math.PI * 2) / 3;
+      const lx = cx + Math.cos(a) * dist;
+      const ly = cy + Math.sin(a) * dist * 0.78;
+      // Dark rim shadow underneath leaf
+      stampPebble(rgba, lx + 0.35, ly + 0.45, 1.55, 1.25, col[0] * 0.62, col[1] * 0.66, col[2] * 0.58, 0.52);
+      // Bright leaf face
+      stampPebble(rgba, lx, ly, 1.35, 1.08, opts.bladeLit[0] * 0.86, opts.bladeLit[1] * 0.96, opts.bladeLit[2] * 0.78, 0.58);
     }
   }
   // Subtle weathered limestone pebbles & soil grit imperfections
@@ -326,25 +379,25 @@ function makeSnow(seed) {
 // Generate all 8 HD seamless storybook-medieval textures harmonized with timber & stone buildings
 const textures = {
   grass: makeGrassLike(101, {
-    dark: [82, 108, 52], lit: [122, 142, 72],
-    dry: [148, 134, 78], moss: [64, 92, 42],
-    soil: [118, 96, 62], soilAmt: 0.44,
-    bladeDark: [66, 90, 42], bladeLit: [138, 158, 82],
-    blades: 6200, bladeLen: 5.8, dabs: 760, clovers: 190, pebbles: 140, blooms: 34,
+    dark: [66, 102, 40], lit: [116, 150, 60],
+    dry: [152, 140, 74], moss: [48, 82, 32],
+    soil: [104, 84, 52], soilAmt: 0.34,
+    bladeDark: [42, 72, 26], bladeLit: [148, 180, 78],
+    blades: 6800, bladeLen: 5.4, clovers: 280, pebbles: 130, blooms: 48,
   }),
   meadow_tex: makeGrassLike(202, {
-    dark: [94, 122, 56], lit: [142, 162, 78],
-    dry: [164, 150, 84], moss: [72, 104, 46],
-    soil: [124, 104, 66], soilAmt: 0.30,
-    bladeDark: [78, 106, 46], bladeLit: [158, 180, 92],
-    blades: 6800, bladeLen: 6.4, dabs: 720, clovers: 220, pebbles: 80, blooms: 145,
+    dark: [78, 118, 44], lit: [134, 168, 68],
+    dry: [164, 152, 78], moss: [56, 94, 36],
+    soil: [110, 90, 56], soilAmt: 0.26,
+    bladeDark: [52, 86, 30], bladeLit: [166, 196, 86],
+    blades: 7200, bladeLen: 5.8, clovers: 300, pebbles: 70, blooms: 130,
   }),
   highland_tex: makeGrassLike(303, {
-    dark: [68, 92, 50], lit: [108, 124, 68],
-    dry: [136, 120, 74], moss: [52, 76, 42],
-    soil: [104, 88, 62], soilAmt: 0.52,
-    bladeDark: [54, 76, 40], bladeLit: [124, 140, 78],
-    blades: 5400, bladeLen: 5.0, dabs: 680, clovers: 150, pebbles: 210, blooms: 20,
+    dark: [54, 84, 42], lit: [98, 126, 58],
+    dry: [134, 122, 68], moss: [40, 66, 32],
+    soil: [96, 82, 56], soilAmt: 0.44,
+    bladeDark: [36, 62, 26], bladeLit: [122, 152, 72],
+    blades: 5800, bladeLen: 4.8, clovers: 220, pebbles: 180, blooms: 18,
   }),
   dryland_tex: makeGrassLike(404, {
     dark: [132, 112, 68], lit: [176, 152, 96],
