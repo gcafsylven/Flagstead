@@ -169,59 +169,85 @@ console.log(`Updated assets/nature/granite.png (${canon.width}x${canon.height})`
 
 // 6 quarry stages: dramatic miniature mountain peak -> terraced crag -> lower mound -> rubble
 const STAGES = [
-  { stage: 6, rockW: 218, hMul: 1.12, wMul: 1.00, dirtAlpha: 0.72, shadAlpha: 0.42 },
-  { stage: 5, rockW: 196, hMul: 0.96, wMul: 0.96, dirtAlpha: 0.68, shadAlpha: 0.39 },
-  { stage: 4, rockW: 170, hMul: 0.80, wMul: 0.92, dirtAlpha: 0.64, shadAlpha: 0.36 },
-  { stage: 3, rockW: 146, hMul: 0.64, wMul: 0.86, dirtAlpha: 0.58, shadAlpha: 0.32 },
-  { stage: 2, rockW: 118, hMul: 0.48, wMul: 0.78, dirtAlpha: 0.50, shadAlpha: 0.28 },
-  { stage: 1, rockW: 88,  hMul: 0.32, wMul: 0.70, dirtAlpha: 0.42, shadAlpha: 0.22 },
+  { stage: 6, rockW: 218, hMul: 1.12, dirtAlpha: 0.76, shadAlpha: 0.30, tufts: 52, pebbles: 38 },
+  { stage: 5, rockW: 196, hMul: 0.96, dirtAlpha: 0.74, shadAlpha: 0.28, tufts: 46, pebbles: 32 },
+  { stage: 4, rockW: 170, hMul: 0.80, dirtAlpha: 0.70, shadAlpha: 0.25, tufts: 38, pebbles: 26 },
+  { stage: 3, rockW: 146, hMul: 0.64, dirtAlpha: 0.66, shadAlpha: 0.22, tufts: 32, pebbles: 20 },
+  { stage: 2, rockW: 118, hMul: 0.48, dirtAlpha: 0.60, shadAlpha: 0.19, tufts: 24, pebbles: 15 },
+  { stage: 1, rockW: 88,  hMul: 0.32, dirtAlpha: 0.52, shadAlpha: 0.15, tufts: 18, pebbles: 10 },
 ];
 
 const stageImgs = [];
 for (const st of STAGES) {
-  const padX = Math.round(st.rockW * 0.20);
+  const padX = Math.round(st.rockW * 0.22);
   const padTop = 8;
-  const padBot = Math.round(st.rockW * 0.14);
+  const padBot = Math.round(st.rockW * 0.10);
   const rockH = Math.round((master.height / master.width) * st.rockW * st.hMul);
   const outW = st.rockW + padX * 2;
   const outH = rockH + padTop + padBot;
   const buf = new Float32Array(outW * outH * 4); // premul RGBA
+  const rockBuf = new Float32Array(outW * outH * 4); // isolated rock layer for bottomY scan
+  const rockTopY = outH - padBot - rockH;
 
-  // Ground ellipse center (sits under the rock's wide isometric diamond foot)
+  // 1. Sample hand-painted granite mountain into isolated buffer first to measure exact per-column bottomY[x]
+  const bottomY = new Int32Array(outW).fill(-1);
+  for (let y = rockTopY; y < outH - padBot + 4; y++) {
+    const ny = (y - rockTopY) / Math.max(1, rockH);
+    const sy = ny * (master.height - 1);
+    if (sy < 0 || sy > master.height - 1) continue;
+    for (let x = padX; x < outW - padX; x++) {
+      const nx = (x - padX) / Math.max(1, st.rockW);
+      const sx = nx * (master.width - 1);
+      const [sr, sg, sb, sa] = samplePremul(master.rgba, master.width, master.height, sx, sy);
+      if (sa <= 0.02) continue;
+      const di = (y * outW + x) * 4;
+      rockBuf[di] = sr; rockBuf[di + 1] = sg; rockBuf[di + 2] = sb; rockBuf[di + 3] = sa;
+      if (sa > 0.25 && y > bottomY[x]) bottomY[x] = y;
+    }
+  }
+
+  // Ground ellipse center hugs the actual isometric diamond foot of the rock
   const cx = outW * 0.50;
-  const cy = outH - padBot - rockH * 0.16;
-  const dirtRx = st.rockW * 0.59;
-  const dirtRy = st.rockW * 0.28;
-  const shadRx = st.rockW * 0.54;
-  const shadRy = st.rockW * 0.24;
+  const cy = outH - padBot - rockH * 0.15;
+  const dirtRx = st.rockW * 0.56;
+  const dirtRy = st.rockW * 0.26;
+  // Directional SE cast shadow sits on the RIGHT/SE flank — NOT a dark floating pool under the front tip!
+  const shadCx = cx + st.rockW * 0.17;
+  const shadCy = cy - rockH * 0.02;
+  const shadRx = st.rockW * 0.48;
+  const shadRy = st.rockW * 0.21;
 
-  // 1. Feathered earthy dirt/gravel scree collar + soft ground contact shadow (shifts SE away from upper-left sun)
+  // 2. Underlay: tight warm packed-earth & crushed-limestone scree collar + directional SE flank shadow
   for (let y = 0; y < outH; y++) {
     for (let x = 0; x < outW; x++) {
-      const n1 = vnoise(x * 0.085 + st.stage * 3.1, y * 0.085 + 1.7);
-      const n2 = vnoise(x * 0.24 + 7.4, y * 0.24 + st.stage * 2.3);
-      const jitter = (n1 - 0.5) * 0.24 + (n2 - 0.5) * 0.11;
+      const n1 = vnoise(x * 0.08 + st.stage * 3.1, y * 0.08 + 1.7);
+      const n2 = vnoise(x * 0.22 + 7.4, y * 0.22 + st.stage * 2.3);
+      const jitter = (n1 - 0.5) * 0.24 + (n2 - 0.5) * 0.12;
 
-      const dDirt = Math.hypot((x - cx) / dirtRx, (y - (cy + rockH * 0.05)) / dirtRy) + jitter;
-      const aDirt = st.dirtAlpha * (1 - smoothstep(0.45, 1.06, dDirt));
+      const dDirt = Math.hypot((x - cx) / dirtRx, (y - (cy + rockH * 0.03)) / dirtRy) + jitter;
+      const aDirt = st.dirtAlpha * (1 - smoothstep(0.42, 1.05, dDirt));
 
-      const dShad = Math.hypot((x - (cx + st.rockW * 0.08)) / shadRx, (y - (cy + rockH * 0.08)) / shadRy) + jitter * 0.45;
-      const aShad = st.shadAlpha * (1 - smoothstep(0.32, 1.05, dShad));
+      const dShad = Math.hypot((x - shadCx) / shadRx, (y - shadCy) / shadRy) + jitter * 0.35;
+      const aShad = st.shadAlpha * (1 - smoothstep(0.28, 1.02, dShad));
 
       let pr = 0, pg = 0, pb = 0, pa = 0;
       if (aDirt > 0.004) {
-        // Warm mossy-brown earth & crushed limestone gravel scree speckled organically
-        const pebble = vnoise(x * 0.45 + 11, y * 0.45 + 5);
-        const dr = 110 + (n2 - 0.5) * 28 + (pebble > 0.76 ? 26 : 0);
-        const dg = 98 + (n2 - 0.5) * 24 + (pebble > 0.76 ? 24 : 0);
-        const db = 74 + (n2 - 0.5) * 20 + (pebble > 0.76 ? 20 : 0);
+        // Warm mossy olive-earth & limestone scree matching updated grass & building yards
+        const edgeMix = smoothstep(0.50, 0.98, dDirt);
+        const pebble = vnoise(x * 0.44 + 11, y * 0.44 + 5);
+        let dr = 128 + (n2 - 0.5) * 26 + (pebble > 0.76 ? 24 : 0);
+        let dg = 112 + (n2 - 0.5) * 22 + (pebble > 0.76 ? 22 : 0);
+        let db = 78 + (n2 - 0.5) * 18 + (pebble > 0.76 ? 18 : 0);
+        dr = dr * (1 - edgeMix * 0.48) + 92 * (edgeMix * 0.48);
+        dg = dg * (1 - edgeMix * 0.48) + 108 * (edgeMix * 0.48);
+        db = db * (1 - edgeMix * 0.48) + 56 * (edgeMix * 0.48);
         pr = dr * aDirt; pg = dg * aDirt; pb = db * aDirt; pa = aDirt;
       }
       if (aShad > 0.004) {
         const inv = 1 - aShad;
-        pr = 18 * aShad + pr * inv;
-        pg = 24 * aShad + pg * inv;
-        pb = 14 * aShad + pb * inv;
+        pr = 26 * aShad + pr * inv;
+        pg = 34 * aShad + pg * inv;
+        pb = 18 * aShad + pb * inv;
         pa = aShad + pa * inv;
       }
       if (pa > 0.003) {
@@ -231,26 +257,108 @@ for (const st of STAGES) {
     }
   }
 
-  // 2. Hand-painted granite mountain scaled & subtly squatted per stage (with darker mossy grounding at foot)
-  const rockTopY = outH - padBot - rockH;
+  // 3. Composite rock body while dissolving the hard dark bottom ink outline into mossy-earth shading!
+  const dissolveBand = Math.max(5, Math.min(11, Math.round(rockH * 0.09)));
   for (let y = rockTopY; y < outH - padBot + 4; y++) {
     const ny = (y - rockTopY) / Math.max(1, rockH);
-    const sy = ny * (master.height - 1);
-    if (sy < 0 || sy > master.height - 1) continue;
     for (let x = padX; x < outW - padX; x++) {
-      const nx = (x - padX) / Math.max(1, st.rockW);
-      const sx = nx * (master.width - 1);
-      const [sr, sg, sb, sa] = samplePremul(master.rgba, master.width, master.height, sx, sy);
-      if (sa <= 0.01) continue;
-      // Subtle ambient occlusion + mossy warmth right along the lowest ground contact rim
-      const baseAO = 1 - smoothstep(0.76, 1.0, ny) * 0.22;
-      const topSun = 1 + (1 - clamp01(ny)) * 0.04;
       const di = (y * outW + x) * 4;
+      const rawA = rockBuf[di + 3];
+      if (rawA <= 0.01) continue;
+      const bot = bottomY[x];
+      const distBot = bot >= 0 ? Math.max(0, bot - y) : 99;
+      // Dissolve bottom ink line into earthy moss/stone and softly feather bottom 2-3 px
+      const earthMix = distBot < dissolveBand ? (1 - smoothstep(0, dissolveBand, distBot)) : 0;
+      const fadeBot = distBot < 3 ? smoothstep(0, 3, distBot + 0.5) : 1;
+      const sa = rawA * fadeBot;
+      const topSun = 1 + (1 - clamp01(ny)) * 0.04;
+      const ao = 1 - earthMix * 0.14;
+      // Un-premul rgb briefly to blend toward earthy olive-stone along bottom seam
+      const r0 = (rockBuf[di] / Math.max(rawA, 1e-4)) * topSun * ao;
+      const g0 = (rockBuf[di + 1] / Math.max(rawA, 1e-4)) * topSun * ao;
+      const b0 = (rockBuf[di + 2] / Math.max(rawA, 1e-4)) * topSun * ao;
+      const er = 104, eg = 104, eb = 66;
+      const r = r0 * (1 - earthMix * 0.62) + er * (earthMix * 0.62);
+      const g = g0 * (1 - earthMix * 0.62) + eg * (earthMix * 0.62);
+      const b = b0 * (1 - earthMix * 0.62) + eb * (earthMix * 0.62);
       const inv = 1 - sa;
-      buf[di] = sr * baseAO * topSun + buf[di] * inv;
-      buf[di + 1] = sg * (baseAO + 0.01) * topSun + buf[di + 1] * inv;
-      buf[di + 2] = sb * baseAO * topSun + buf[di + 2] * inv;
+      buf[di] = r * sa + buf[di] * inv;
+      buf[di + 1] = g * sa + buf[di + 1] * inv;
+      buf[di + 2] = b * sa + buf[di + 2] * inv;
       buf[di + 3] = sa + buf[di + 3] * inv;
+    }
+  }
+
+  // 4. Foreground overlap pass ON TOP of bottomY[x]: soil/moss cushions, scree pebbles & grass tufts!
+  const putFgBlob = (bx, by, brx, bry, cr, cg, cb, ca) => {
+    const x0 = Math.max(0, Math.floor(bx - brx - 1)), x1 = Math.min(outW - 1, Math.ceil(bx + brx + 1));
+    const y0 = Math.max(0, Math.floor(by - bry - 1)), y1 = Math.min(outH - 1, Math.ceil(by + bry + 1));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const q = ((x - bx) * (x - bx)) / (brx * brx) + ((y - by) * (y - by)) / (bry * bry);
+        if (q > 1) continue;
+        const lit = 0.85 + (1 - q) * 0.22 - ((x - bx) / (brx + 1) + (y - by) / (bry + 1)) * 0.14;
+        const sa = ca * (1 - q * q);
+        const di = (y * outW + x) * 4;
+        const inv = 1 - sa;
+        buf[di] = cr * lit * sa + buf[di] * inv;
+        buf[di + 1] = cg * lit * sa + buf[di + 1] * inv;
+        buf[di + 2] = cb * lit * sa + buf[di + 2] * inv;
+        buf[di + 3] = sa + buf[di + 3] * inv;
+      }
+    }
+  };
+
+  // Collect valid foot-rim x coordinates
+  const footXs = [];
+  for (let x = padX + 4; x < outW - padX - 4; x++) {
+    if (bottomY[x] > rockTopY + 4) footXs.push(x);
+  }
+  let rSeed = (st.stage * 9781 + 1337) >>> 0;
+  const rng = () => { rSeed = (Math.imul(rSeed, 1664525) + 1013904223) >>> 0; return rSeed / 4294967296; };
+
+  if (footXs.length > 0) {
+    // 4a. Soft soil & moss cushions lapping gently over the lowest rock rim
+    for (let k = 0; k < Math.round(st.pebbles * 1.1); k++) {
+      const fx = footXs[Math.floor(rng() * footXs.length)];
+      const fy = bottomY[fx] - 2 + rng() * 5;
+      const isMoss = rng() < 0.56;
+      if (isMoss) putFgBlob(fx, fy, 4 + rng() * 7, 2.2 + rng() * 3.2, 86 + rng() * 20, 106 + rng() * 20, 52 + rng() * 14, 0.56);
+      else putFgBlob(fx, fy, 4 + rng() * 8, 2.0 + rng() * 3.0, 118 + rng() * 24, 98 + rng() * 18, 66 + rng() * 14, 0.54);
+    }
+
+    // 4b. Small limestone talus / scree pebbles resting right against the foot of the rock
+    for (let k = 0; k < st.pebbles; k++) {
+      const fx = footXs[Math.floor(rng() * footXs.length)] + (rng() - 0.5) * 8;
+      const clx = Math.max(0, Math.min(outW - 1, Math.round(fx)));
+      const fy = (bottomY[clx] > 0 ? bottomY[clx] : cy) - 3 + rng() * 8;
+      const s = 142 + rng() * 36;
+      putFgBlob(fx, fy, 1.8 + rng() * 3.2, 1.2 + rng() * 2.0, s, s - 6, s - 16, 0.80);
+    }
+
+    // 4c. Olive-green grass tufts growing right up in front of the lowest rock rim!
+    for (let k = 0; k < st.tufts; k++) {
+      const fx = footXs[Math.floor(rng() * footXs.length)];
+      const fy = bottomY[fx] + 1 + rng() * 4;
+      const blades = 2 + Math.floor(rng() * 3);
+      for (let b = 0; b < blades; b++) {
+        const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.15;
+        const len = 5 + rng() * Math.max(4, st.rockW * 0.045);
+        for (let t = 0; t <= 7; t++) {
+          const u = t / 7;
+          const px = Math.round(fx + (b - 1) * 2.2 + Math.cos(ang) * len * u);
+          const py = Math.round(fy + Math.sin(ang) * len * u);
+          if (px < 1 || py < 1 || px >= outW - 1 || py >= outH - 1) continue;
+          const di = (py * outW + px) * 4;
+          const sa = 0.82 * (1 - u * 0.42);
+          const inv = 1 - sa;
+          const gR = 72 + u * 48, gG = 98 + u * 46, gB = 42 + u * 24;
+          buf[di] = gR * sa + buf[di] * inv;
+          buf[di + 1] = gG * sa + buf[di + 1] * inv;
+          buf[di + 2] = gB * sa + buf[di + 2] * inv;
+          buf[di + 3] = sa + buf[di + 3] * inv;
+        }
+      }
     }
   }
 
