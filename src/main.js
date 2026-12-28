@@ -30,6 +30,9 @@ class FlagsteadApp {
     this.isPanning = false;
     this.panDragged = false;
     this.panStart = { x: 0, y: 0, camX: 0, camY: 0 };
+    this.leftPan = null;
+    this.touchPan = null;
+    this.touchPinch = null;
     this.minimapDragging = false;
 
     this.uiState = {
@@ -312,7 +315,13 @@ class FlagsteadApp {
       }
 
       if (e.button === 0) {
-        this.handleWorldClick(e.clientX, e.clientY);
+        this.leftPan = {
+          x: e.clientX,
+          y: e.clientY,
+          camX: this.camera.x,
+          camY: this.camera.y,
+          dragged: false,
+        };
       }
     });
 
@@ -325,6 +334,21 @@ class FlagsteadApp {
         this.camera.y = this.panStart.camY - dy / this.camera.zoom;
         this.clampCamera();
         return;
+      }
+
+      if (this.leftPan) {
+        const dx = e.clientX - this.leftPan.x;
+        const dy = e.clientY - this.leftPan.y;
+        if (!this.leftPan.dragged && Math.hypot(dx, dy) > 6) {
+          this.leftPan.dragged = true;
+          this.canvas.style.cursor = 'grabbing';
+        }
+        if (this.leftPan.dragged) {
+          this.camera.x = this.leftPan.camX - dx / this.camera.zoom;
+          this.camera.y = this.leftPan.camY - dy / this.camera.zoom;
+          this.clampCamera();
+          return;
+        }
       }
 
       this.lastMouse = { x: e.clientX, y: e.clientY };
@@ -344,7 +368,7 @@ class FlagsteadApp {
     window.addEventListener('mouseup', (e) => {
       if (this.isPanning) {
         this.isPanning = false;
-        this.canvas.style.cursor = this.uiState.roadMode ? 'crosshair' : 'default';
+        this.canvas.style.cursor = (this.uiState.roadMode || this.uiState.placeType) ? 'crosshair' : 'default';
         if (e.button === 2 && !this.panDragged) {
           // Quick right-click cancels road mode or closes popup
           if (this.uiState.placeType) this.cancelPlacement();
@@ -352,7 +376,102 @@ class FlagsteadApp {
           else this.ui.closeContextPopup();
         }
       }
+      if (e.button === 0 && this.leftPan) {
+        const wasDragged = this.leftPan.dragged;
+        this.leftPan = null;
+        this.canvas.style.cursor = (this.uiState.roadMode || this.uiState.placeType) ? 'crosshair' : 'default';
+        if (!wasDragged) {
+          this.handleWorldClick(e.clientX, e.clientY);
+        }
+      }
       this.minimapDragging = false;
+    });
+
+    // Native mobile touch panning, tap-to-select & two-finger pinch zoom
+    this.canvas.addEventListener('touchstart', (e) => {
+      this.sound.unlock();
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        this.touchPan = {
+          x: t.clientX,
+          y: t.clientY,
+          lastX: t.clientX,
+          lastY: t.clientY,
+          camX: this.camera.x,
+          camY: this.camera.y,
+          dragged: false,
+          pinched: false,
+        };
+        this.touchPinch = null;
+      } else if (e.touches.length === 2) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        this.touchPinch = {
+          d0: Math.max(10, dist),
+          zoom0: this.camera.zoom,
+        };
+        if (this.touchPan) this.touchPan.pinched = true;
+      }
+    }, { passive: false });
+
+    this.canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && this.touchPinch) {
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const mx = (t0.clientX + t1.clientX) * 0.5 - this.canvasW * 0.5;
+        const my = (t0.clientY + t1.clientY) * 0.5 - this.canvasH * 0.5;
+        const oldZoom = this.camera.zoom;
+        const newZoom = Math.max(0.48, Math.min(2.1, this.touchPinch.zoom0 * (dist / this.touchPinch.d0)));
+        if (Math.abs(newZoom - oldZoom) > 0.0005) {
+          this.camera.x += mx * (1 / oldZoom - 1 / newZoom);
+          this.camera.y += my * (1 / oldZoom - 1 / newZoom);
+          this.camera.zoom = newZoom;
+          this.camera.targetZoom = newZoom;
+          this.clampCamera();
+        }
+      } else if (e.touches.length === 1 && this.touchPan && !this.touchPan.pinched) {
+        e.preventDefault();
+        const t = e.touches[0];
+        const dx = t.clientX - this.touchPan.x;
+        const dy = t.clientY - this.touchPan.y;
+        this.touchPan.lastX = t.clientX;
+        this.touchPan.lastY = t.clientY;
+        if (!this.touchPan.dragged && Math.hypot(dx, dy) > 8) {
+          this.touchPan.dragged = true;
+        }
+        if (this.touchPan.dragged) {
+          this.camera.x = this.touchPan.camX - dx / this.camera.zoom;
+          this.camera.y = this.touchPan.camY - dy / this.camera.zoom;
+          this.clampCamera();
+        }
+      }
+    }, { passive: false });
+
+    this.canvas.addEventListener('touchend', (e) => {
+      if (e.touches.length === 0) {
+        if (this.touchPan && !this.touchPan.dragged && !this.touchPan.pinched) {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          const cx = t ? t.clientX : this.touchPan.lastX;
+          const cy = t ? t.clientY : this.touchPan.lastY;
+          this.handleWorldClick(cx, cy);
+        }
+        this.touchPan = null;
+        this.touchPinch = null;
+      } else if (e.touches.length === 1 && this.touchPinch) {
+        // One finger lifted after pinch: avoid snapping into a stray click
+        this.touchPinch = null;
+        if (this.touchPan) this.touchPan.pinched = true;
+      }
+    }, { passive: false });
+
+    this.canvas.addEventListener('touchcancel', () => {
+      this.touchPan = null;
+      this.touchPinch = null;
     });
 
     this.canvas.addEventListener(
@@ -371,11 +490,11 @@ class FlagsteadApp {
       { passive: false }
     );
 
-    // Minimap click & drag navigation
-    const panFromMinimap = (e) => {
+    // Minimap click & drag navigation (mouse + touch)
+    const panFromMinimap = (pt) => {
       const rect = this.minimapCanvas.getBoundingClientRect();
-      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const nx = Math.max(0, Math.min(1, (pt.clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (pt.clientY - rect.top) / rect.height));
       this.camera.x = nx * this.state.map.width * TILE_W;
       this.camera.y = ny * this.state.map.height * TILE_H;
       this.clampCamera();
@@ -386,6 +505,22 @@ class FlagsteadApp {
     });
     this.minimapCanvas.addEventListener('mousemove', (e) => {
       if (this.minimapDragging) panFromMinimap(e);
+    });
+    this.minimapCanvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length >= 1) {
+        e.preventDefault();
+        this.minimapDragging = true;
+        panFromMinimap(e.touches[0]);
+      }
+    }, { passive: false });
+    this.minimapCanvas.addEventListener('touchmove', (e) => {
+      if (this.minimapDragging && e.touches.length >= 1) {
+        e.preventDefault();
+        panFromMinimap(e.touches[0]);
+      }
+    }, { passive: false });
+    this.minimapCanvas.addEventListener('touchend', () => {
+      this.minimapDragging = false;
     });
   }
 

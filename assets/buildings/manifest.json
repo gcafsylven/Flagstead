@@ -76,12 +76,17 @@
     },
     "woodcutter": {
       "base": "assets/buildings/woodcutter/base.png",
-      "width": 88,
-      "anchorX": 0.47,
-      "anchorY": 0.73,
+      "width": 90,
+      "anchorX": 0.48,
+      "anchorY": 0.74,
       "shadowRx": 36,
       "shadowRy": 17,
-      "smoke": [],
+      "smoke": [
+        {
+          "x": 0.33,
+          "y": 0.16
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/woodcutter/shadow.png",
       "shadowBox": {
@@ -102,12 +107,17 @@
     },
     "forester": {
       "base": "assets/buildings/forester/base.png",
-      "width": 86,
+      "width": 90,
       "anchorX": 0.48,
-      "anchorY": 0.73,
+      "anchorY": 0.76,
       "shadowRx": 35,
       "shadowRy": 17,
-      "smoke": [],
+      "smoke": [
+        {
+          "x": 0.70,
+          "y": 0.20
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/forester/shadow.png",
       "shadowBox": {
@@ -128,12 +138,17 @@
     },
     "quarry": {
       "base": "assets/buildings/quarry/base.png",
-      "width": 98,
-      "anchorX": 0.47,
-      "anchorY": 0.72,
-      "shadowRx": 37,
-      "shadowRy": 18,
-      "smoke": [],
+      "width": 92,
+      "anchorX": 0.42,
+      "anchorY": 0.69,
+      "shadowRx": 35,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.585,
+          "y": 0.026
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/quarry/shadow.png",
       "shadowBox": {
@@ -180,12 +195,17 @@
     },
     "fishery": {
       "base": "assets/buildings/fishery/base.png",
-      "width": 96,
+      "width": 88,
       "anchorX": 0.48,
       "anchorY": 0.73,
       "shadowRx": 36,
       "shadowRy": 17,
-      "smoke": [],
+      "smoke": [
+        {
+          "x": 0.707,
+          "y": 0.037
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/fishery/shadow.png",
       "shadowBox": {
@@ -213,8 +233,8 @@
       "shadowRy": 17,
       "smoke": [
         {
-          "x": 0.56,
-          "y": 0.14
+          "x": 0.733,
+          "y": 0.035
         }
       ],
       "animations": [],
@@ -237,15 +257,15 @@
     },
     "barbecue": {
       "base": "assets/buildings/barbecue/base.png",
-      "width": 84,
+      "width": 86,
       "anchorX": 0.48,
-      "anchorY": 0.74,
+      "anchorY": 0.73,
       "shadowRx": 35,
       "shadowRy": 17,
       "smoke": [
         {
-          "x": 0.50,
-          "y": 0.05
+          "x": 0.316,
+          "y": 0.038
         }
       ],
       "animations": [],
@@ -294,12 +314,17 @@
     },
     "house": {
       "base": "assets/buildings/house/base.png",
-      "width": 72,
+      "width": 88,
       "anchorX": 0.48,
-      "anchorY": 0.76,
-      "shadowRx": 34,
-      "shadowRy": 16,
-      "smoke": [],
+      "anchorY": 0.73,
+      "shadowRx": 37,
+      "shadowRy": 18,
+      "smoke": [
+        {
+          "x": 0.355,
+          "y": 0.081
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/house/shadow.png",
       "shadowBox": {
@@ -437,15 +462,15 @@
     },
     "bakery": {
       "base": "assets/buildings/bakery/base.png",
-      "width": 106,
+      "width": 104,
       "anchorX": 0.48,
-      "anchorY": 0.74,
+      "anchorY": 0.73,
       "shadowRx": 43,
       "shadowRy": 20,
       "smoke": [
         {
-          "x": 0.25,
-          "y": 0.04
+          "x": 0.695,
+          "y": 0.042
         }
       ],
       "animations": [],
@@ -468,12 +493,17 @@
     },
     "brewery": {
       "base": "assets/buildings/brewery/base.png",
-      "width": 108,
+      "width": 106,
       "anchorX": 0.48,
-      "anchorY": 0.74,
+      "anchorY": 0.73,
       "shadowRx": 44,
       "shadowRy": 21,
-      "smoke": [],
+      "smoke": [
+        {
+          "x": 0.727,
+          "y": 0.038
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/brewery/shadow.png",
       "shadowBox": {
@@ -494,15 +524,15 @@
     },
     "slaughterhouse": {
       "base": "assets/buildings/slaughterhouse/base.png",
-      "width": 112,
+      "width": 104,
       "anchorX": 0.48,
       "anchorY": 0.73,
-      "shadowRx": 44,
-      "shadowRy": 21,
+      "shadowRx": 42,
+      "shadowRy": 20,
       "smoke": [
         {
-          "x": 0.13,
-          "y": 0.56
+          "x": 0.736,
+          "y": 0.038
         }
       ],
       "animations": [],
@@ -527,13 +557,13 @@
       "base": "assets/buildings/smelter/base.png",
       "width": 106,
       "anchorX": 0.48,
-      "anchorY": 0.75,
-      "shadowRx": 44,
+      "anchorY": 0.73,
+      "shadowRx": 45,
       "shadowRy": 21,
       "smoke": [
         {
-          "x": 0.65,
-          "y": 0.04
+          "x": 0.286,
+          "y": 0.117
         }
       ],
       "animations": [],
@@ -558,17 +588,13 @@
       "base": "assets/buildings/armory/base.png",
       "width": 106,
       "anchorX": 0.48,
-      "anchorY": 0.74,
+      "anchorY": 0.73,
       "shadowRx": 44,
       "shadowRy": 21,
       "smoke": [
         {
-          "x": 0.23,
-          "y": 0.22
-        },
-        {
-          "x": 0.72,
-          "y": 0.12
+          "x": 0.658,
+          "y": 0.038
         }
       ],
       "animations": [],
@@ -591,15 +617,15 @@
     },
     "metalworks": {
       "base": "assets/buildings/metalworks/base.png",
-      "width": 108,
+      "width": 104,
       "anchorX": 0.48,
       "anchorY": 0.73,
       "shadowRx": 43,
       "shadowRy": 20,
       "smoke": [
         {
-          "x": 0.27,
-          "y": 0.04
+          "x": 0.677,
+          "y": 0.037
         }
       ],
       "animations": [],
@@ -622,12 +648,17 @@
     },
     "mint": {
       "base": "assets/buildings/mint/base.png",
-      "width": 102,
+      "width": 104,
       "anchorX": 0.48,
-      "anchorY": 0.77,
+      "anchorY": 0.73,
       "shadowRx": 43,
       "shadowRy": 20,
-      "smoke": [],
+      "smoke": [
+        {
+          "x": 0.275,
+          "y": 0.145
+        }
+      ],
       "animations": [],
       "shadow": "assets/buildings/mint/shadow.png",
       "shadowBox": {
@@ -648,9 +679,9 @@
     },
     "school": {
       "base": "assets/buildings/school/base.png",
-      "width": 102,
+      "width": 106,
       "anchorX": 0.48,
-      "anchorY": 0.78,
+      "anchorY": 0.73,
       "shadowRx": 43,
       "shadowRy": 20,
       "smoke": [],
