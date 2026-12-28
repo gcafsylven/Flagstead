@@ -28,3 +28,32 @@
 }
 #place-banner .dot-g { color: #5be86a; font-weight: 800; }
 
+/* Unlock badges, locked tiles & hover tooltips */
+.build-bar-btn { position: relative; }
+.build-bar-btn.cat-locked { opacity: 0.72; }
+.build-bar-btn .bb-lock {
+  position: absolute; top: 3px; right: 5px; font-size: 11px; line-height: 1;
+}
+.bbp-count { font-size: 11px; font-weight: 600; color: #e2cfa4; opacity: 0.85; margin-left: 4px; }
+.build-icon-tile { position: relative; }
+.build-icon-tile.locked { opacity: 0.56; cursor: not-allowed; }
+.build-icon-tile.locked .build-thumb { filter: grayscale(0.85) brightness(0.72); }
+.build-icon-tile.locked:hover { opacity: 0.78; }
+.build-tile-lock {
+  position: absolute; top: 4px; right: 5px; font-size: 12px; line-height: 1;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
+}
+#build-bar-tooltip {
+  position: fixed; z-index: 42; pointer-events: none;
+  max-width: 260px; padding: 8px 11px; font-size: 12px; line-height: 1.35;
+}
+.bbt-title { font-weight: 800; color: #fff2c6; font-size: 13px; margin-bottom: 3px; }
+.bbt-desc { color: #e8dab9; font-size: 11px; margin-bottom: 4px; }
+.bbt-cost { color: #f6dc9c; font-size: 11px; display: flex; align-items: center; gap: 4px; }
+.bbt-req-box { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(255, 224, 150, 0.25); }
+.bbt-req-hd { font-weight: 700; color: #ffd47a; font-size: 11px; margin-bottom: 2px; }
+.bbt-req { color: #ffd47a; font-size: 11px; margin-top: 2px; }
+.bbt-req-item { font-size: 11px; font-weight: 600; }
+.bbt-req-item.met { color: #84eb8e; }
+.bbt-req-item.miss { color: #ffb969; }
+

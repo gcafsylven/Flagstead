@@ -6,6 +6,7 @@ import { expandFlagPathToWaypoints, findFlagPath, findGridPath } from '../pathfi
 import { routeGoodFromFlag } from './logistics.js';
 import { findHQ, sendSettlerHome, setSettlerPath, spawnSettler } from './shared.js';
 import { addEffect, allocId, emitSound, pushNotification } from './state.js';
+import { getUnlockedSet } from '../unlocks.js';
 
 export function updateBuildings(state, dt) {
   for (const b of state.buildings.values()) {
@@ -295,6 +296,7 @@ export function updateBuildings(state, dt) {
 
 export function finishConstruction(state, b, builder) {
   const def = BUILDING_DEFS[b.type];
+  const prevUnlocked = b.faction === FACTION.PLAYER ? getUnlockedSet(state, FACTION.PLAYER) : null;
   b.state = 'active';
   b.buildProgress = 1;
   b.builderId = null;
@@ -302,7 +304,7 @@ export function finishConstruction(state, b, builder) {
 
   if (builder) {
     builder.targetBuildingId = null;
-    sendSettlerHome(state, builder);
+    sendSettlerHome(state, builder, b.flagId);
   }
 
   addEffect(state, 'smoke', b.x, b.y, { duration: 1.0, count: 4, color: '#fff3d6' });
@@ -315,6 +317,17 @@ export function finishConstruction(state, b, builder) {
     emitSound(state, 'build_complete', b.x, b.y);
     if (def.isMilitary) {
       pushNotification(state, `${def.name} finished! Waiting for soldiers to garrison and expand borders.`, 'info', b.x, b.y);
+    }
+    if (prevUnlocked) {
+      const newlyUnlocked = [];
+      for (const id of getUnlockedSet(state, FACTION.PLAYER)) {
+        if (!prevUnlocked.has(id)) {
+          newlyUnlocked.push(BUILDING_DEFS[id]?.name || id);
+        }
+      }
+      if (newlyUnlocked.length > 0) {
+        pushNotification(state, `🔓 Unlocked: ${newlyUnlocked.join(', ')}!`, 'success', b.x, b.y);
+      }
     }
   }
   state.visionDirty = true;

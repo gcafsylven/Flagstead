@@ -480,10 +480,25 @@ export function createMap(scenario) {
       const stoneVal = fbm(x * 0.23, y * 0.23, seed + 808, 2);
       const r = rng();
 
+      const hasNearbyGranite = (gx, gy, minDist = 2.5) => {
+        const rad = Math.ceil(minDist);
+        for (let dy = -rad; dy <= rad; dy++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            const nx = gx + dx;
+            const ny = gy + dy;
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+            if (Math.hypot(dx, dy) < minDist && objectType[idx(nx, ny)] === OBJECT_TYPE.GRANITE) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
       if (t === TERRAIN.DESERT) {
-        if (stoneVal > 0.78 && r < 0.45) {
+        if (stoneVal > 0.80 && r < 0.34 && !hasNearbyGranite(x, y, 2.7)) {
           objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 3 + Math.floor(rng() * 3);
+          objectStage[i] = 5 + Math.floor(rng() * 2);
         } else if (forestVal > 0.67 && r < 0.35) {
           objectType[i] = OBJECT_TYPE.TREE_PALM;
           objectStage[i] = 3;
@@ -544,9 +559,9 @@ export function createMap(scenario) {
       }
 
       if (t === TERRAIN.DRYLAND) {
-        if (stoneVal > 0.72 && r < 0.60) {
+        if (stoneVal > 0.76 && r < 0.42 && !hasNearbyGranite(x, y, 2.6)) {
           objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 4 + Math.floor(rng() * 3);
+          objectStage[i] = 5 + Math.floor(rng() * 2);
         } else if (forestVal > 0.60 && r < 0.46) {
           objectType[i] = r < 0.26 ? OBJECT_TYPE.TREE_CYPRESS : OBJECT_TYPE.TREE_OAK;
           objectStage[i] = 3;
@@ -570,9 +585,9 @@ export function createMap(scenario) {
       }
 
       if (t === TERRAIN.HIGHLAND) {
-        if (stoneVal > 0.68 && r < 0.65) {
+        if (stoneVal > 0.74 && r < 0.42 && !hasNearbyGranite(x, y, 2.6)) {
           objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 4 + Math.floor(rng() * 3);
+          objectStage[i] = 5 + Math.floor(rng() * 2);
         } else if (forestVal > 0.50 && r < 0.74) {
           const tr = rng();
           objectType[i] =
@@ -602,9 +617,9 @@ export function createMap(scenario) {
       }
 
       // Lush GRASS & MEADOW valleys packed with vibrant botanical & historical details!
-      if (stoneVal > 0.72 && r < 0.62) {
+      if (stoneVal > 0.76 && r < 0.40 && !hasNearbyGranite(x, y, 2.6)) {
         objectType[i] = OBJECT_TYPE.GRANITE;
-        objectStage[i] = 4 + Math.floor(rng() * 3);
+        objectStage[i] = 5 + Math.floor(rng() * 2);
       } else if (forestVal > 0.55 && r < 0.72) {
         const tr = rng();
         objectType[i] =
@@ -650,19 +665,31 @@ export function createMap(scenario) {
     }
   }
 
-  // Guarantee starter forest grove, granite boulders & nearby fishing bay stock for both starts
+  // Guarantee starter forest grove & 2-3 well-spaced grand mountain granite outcrops for both starts
   const ensureStarterResources = (start) => {
-    const gx = Math.max(4, Math.min(width - 5, start.x - 4));
-    const gy = Math.max(4, Math.min(height - 5, start.y - 2));
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const x = gx + dx;
-        const y = gy + dy;
-        const i = idx(x, y);
-        if ((terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW) && gridDist(x, y, start.x, start.y) > 3.2) {
-          objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 6;
-        }
+    const outcropOffsets = [
+      [-5, -2],
+      [-3, -4],
+      [-6, 1],
+    ];
+    let placedOutcrops = 0;
+    for (const [ox, oy] of outcropOffsets) {
+      const x = Math.max(4, Math.min(width - 5, start.x + ox));
+      const y = Math.max(4, Math.min(height - 5, start.y + oy));
+      const i = idx(x, y);
+      if ((terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW || terrain[i] === TERRAIN.HIGHLAND) && gridDist(x, y, start.x, start.y) > 3.2) {
+        objectType[i] = OBJECT_TYPE.GRANITE;
+        objectStage[i] = 6;
+        placedOutcrops++;
+      }
+    }
+    if (placedOutcrops < 2) {
+      const gx = Math.max(4, Math.min(width - 5, start.x - 4));
+      const gy = Math.max(4, Math.min(height - 5, start.y - 2));
+      const gi = idx(gx, gy);
+      if (gridDist(gx, gy, start.x, start.y) > 3.0) {
+        objectType[gi] = OBJECT_TYPE.GRANITE;
+        objectStage[gi] = 6;
       }
     }
 
@@ -779,8 +806,8 @@ export function doesRoadEdgeCutBuilding(state, ax, ay, bx, by) {
 
     const bPos = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
     const def = BUILDING_DEFS[bld.type];
-    const halfW = bld.type === 'headquarters' ? 68 : def?.size === SITE_TYPE.LARGE ? 44 : def?.size === SITE_TYPE.MEDIUM ? 34 : 28;
-    const topY = bld.type === 'headquarters' ? bPos.wy - 102 : def?.size === SITE_TYPE.LARGE ? bPos.wy - 56 : bPos.wy - 42;
+    const halfW = bld.type === 'headquarters' ? 62 : def?.size === SITE_TYPE.LARGE ? 42 : def?.size === SITE_TYPE.MEDIUM ? 32 : 26;
+    const topY = bld.type === 'headquarters' ? bPos.wy - 56 : def?.size === SITE_TYPE.LARGE ? bPos.wy - 48 : def?.size === SITE_TYPE.MEDIUM ? bPos.wy - 34 : bPos.wy - 28;
     const botY = bPos.wy + 12;
     if (mx > bPos.wx - halfW && mx < bPos.wx + halfW && my > topY && my < botY) {
       return true;
@@ -861,7 +888,7 @@ export function evaluateSite(state, x, y, faction) {
         if (map.owner[ni] !== faction || !isPassableLand(map, nb.x, nb.y)) return false;
         const o = map.objectType[ni];
         if (isTree(o) || o === OBJECT_TYPE.GRANITE || o === OBJECT_TYPE.WHEAT) return false;
-        return !state.buildingAt.has(ni) && !isTileUnderBuilding(state, nb.x, nb.y);
+        return !state.buildingAt.has(ni) && !isTileUnderBuilding(state, nb.x, nb.y) && !doesRoadEdgeCutBuilding(state, se.x, se.y, nb.x, nb.y);
       });
       if (!exitFree) seCanHoldFlag = false;
     }

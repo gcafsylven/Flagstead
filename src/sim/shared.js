@@ -1,7 +1,7 @@
 // Shared faction queries, HQ population helpers, settler spawning, and good dropping.
 
 import { FACTION, GOODS, GOOD_LIST, ROLE_TOOL_MAP, getMineRichnessLevel, gridDist } from '../constants.js';
-import { findFlagPath, findGridPath } from '../pathfinding.js';
+import { expandFlagPathToWaypoints, findFlagPath, findGridPath } from '../pathfinding.js';
 import { deliverGoodToBuilding, routeGoodFromFlag } from './logistics.js';
 import { allocId } from './state.js';
 
@@ -237,13 +237,70 @@ export function spawnSettler(state, role, faction, x, y, extra = {}) {
   return s;
 }
 
-export function sendSettlerHome(state, s) {
+export function sendSettlerHome(state, s, originFlagId = null) {
   const hq = findHQ(state, s.faction);
   if (!hq) {
     state.settlers.delete(s.id);
     return;
   }
   const hqFlag = state.flags.get(hq.flagId);
+
+  // Prefer walking back along connected roads from the building's / nearest flag!
+  if (hqFlag) {
+    let startFlag = null;
+    if (originFlagId != null) {
+      const f = state.flags.get(originFlagId);
+      if (f && f.faction === s.faction) startFlag = f;
+    }
+    if (!startFlag) {
+      const rx = Math.round(s.x);
+      const ry = Math.round(s.y);
+      if (state.map.inBounds(rx, ry)) {
+        const curIdx = state.map.idx(rx, ry);
+        const bId = state.buildingAt.get(curIdx);
+        if (bId != null) {
+          const bld = state.buildings.get(bId);
+          if (bld && bld.faction === s.faction && bld.flagId != null) {
+            const f = state.flags.get(bld.flagId);
+            if (f && f.faction === s.faction) startFlag = f;
+          }
+        }
+        if (!startFlag) {
+          const fId = state.flagAt.get(curIdx);
+          if (fId != null) {
+            const f = state.flags.get(fId);
+            if (f && f.faction === s.faction) startFlag = f;
+          }
+        }
+      }
+    }
+    if (!startFlag) {
+      let bestDist = 2.2;
+      for (const f of state.flags.values()) {
+        if (f.faction !== s.faction) continue;
+        const d = gridDist(s.x, s.y, f.x, f.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          startFlag = f;
+        }
+      }
+    }
+    if (startFlag) {
+      const fPath = findFlagPath(state, startFlag.id, hqFlag.id, s.faction);
+      if (fPath) {
+        const wps = expandFlagPathToWaypoints(state, fPath);
+        if (Math.hypot(s.x - startFlag.x, s.y - startFlag.y) > 0.2) {
+          wps.unshift({ x: startFlag.x, y: startFlag.y });
+        }
+        wps.push({ x: hq.x, y: hq.y });
+        setSettlerPath(s, wps);
+        s.state = 'returning_home';
+        s.homeBuildingId = hq.id;
+        return;
+      }
+    }
+  }
+
   const tx = hqFlag ? hqFlag.x : hq.x;
   const ty = hqFlag ? hqFlag.y : hq.y;
   const path = findGridPath(state, Math.round(s.x), Math.round(s.y), tx, ty, {

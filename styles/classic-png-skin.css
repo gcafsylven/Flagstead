@@ -1,7 +1,7 @@
 /* ===== PNG window skin (single-colour classic style) — overrides all earlier vector styling ===== */
 #resource-strip, #advisor-panel, #btn-sites { display: none !important; }
 
-.wood-panel, #build-bar, #top-bar, #place-banner, #road-banner, #build-tooltip, .toast-item {
+.wood-panel, #build-bar, #top-bar, #place-banner, #road-banner, #build-tooltip, #build-bar-tooltip, .toast-item {
   background: none !important;
   border-style: solid !important;
   border-color: transparent !important;
@@ -15,6 +15,7 @@
 #top-bar { border-width: 10px !important; border-image-width: 10px !important; }
 #build-bar { padding: 2px 4px !important; }
 #place-banner, #road-banner { border-width: 12px !important; border-image-width: 12px !important; }
+#build-bar-tooltip { border-width: 12px !important; border-image-width: 12px !important; padding: 2px 6px !important; }
 .toast-item { border-width: 10px !important; border-image-width: 10px !important; padding: 2px 10px !important; }
 .toast-item.warning { color: #ffe28a !important; }
 .toast-item.danger { color: #ffb8b8 !important; }

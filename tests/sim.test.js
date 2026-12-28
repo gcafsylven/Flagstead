@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { MINERAL, BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
 import { doesRoadEdgeCutBuilding, evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
 import { findFlagPath, findRoadPath } from '../src/pathfinding.js';
+import { getBuildingUnlockStatus } from '../src/unlocks.js';
 import {
   buildRoad,
   callGeologist,
@@ -183,8 +184,20 @@ function runTests() {
           const bf = stressState.flags.get(r.building.flagId);
           if (bf.roads.size === 0) {
             const p = findRoadPath(stressState, sHQFlag.x, sHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
-            if (p) buildRoad(stressState, sHQFlag.id, p, FACTION.PLAYER);
+            if (p) {
+              buildRoad(stressState, sHQFlag.id, p, FACTION.PLAYER);
+            } else {
+              for (const f of stressState.flags.values()) {
+                if (f.faction !== FACTION.PLAYER || f.id === bf.id || f.roads.size === 0) continue;
+                const alt = findRoadPath(stressState, f.x, f.y, bf.x, bf.y, FACTION.PLAYER);
+                if (alt) {
+                  buildRoad(stressState, f.id, alt, FACTION.PLAYER);
+                  break;
+                }
+              }
+            }
           }
+          assert.ok(bf.roads.size > 0, `Stress-test building ${bType} flag must connect to road network`);
           queuedBuildings.push(r.building);
         }
       }
@@ -898,6 +911,85 @@ function runTests() {
   // Verify road clearance blocks roads cutting right across HQ roof/walls
   assert.equal(isTileUnderBuilding(slowRoadState, srHQ.x + 1, srHQ.y), true, 'HQ East wall tile must be blocked from roads');
   assert.equal(doesRoadEdgeCutBuilding(slowRoadState, srHQ.x - 1, srHQ.y - 1, srHQ.x + 1, srHQ.y - 1), true, 'Road edge across HQ roof must be blocked');
+
+  // Verify returning carpenters walk back along connected roads instead of cutting straight across grass!
+  const carpState = createGameState(sandboxScenario);
+  const cHQ = findHQ(carpState, FACTION.PLAYER);
+  const cHQFlag = carpState.flags.get(cHQ.flagId);
+  let cBld = null;
+  for (let y = cHQ.y - 6; y <= cHQ.y + 6 && !cBld; y++) {
+    for (let x = cHQ.x - 6; x <= cHQ.x + 6 && !cBld; x++) {
+      if (evaluateSite(carpState, x, y, FACTION.PLAYER) >= SITE_TYPE.SMALL) {
+        const res = placeBuilding(carpState, 'woodcutter', x, y, FACTION.PLAYER);
+        if (res.ok) {
+          cBld = res.building;
+          const bf = carpState.flags.get(cBld.flagId);
+          if (bf.roads.size === 0) {
+            const p = findRoadPath(carpState, cHQFlag.x, cHQFlag.y, bf.x, bf.y, FACTION.PLAYER);
+            if (p) buildRoad(carpState, cHQFlag.id, p, FACTION.PLAYER);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(cBld, 'Should place Woodcutter for carpenter return-path test');
+  let sawReturningBuilder = false;
+  for (let step = 0; step < 900 && !sawReturningBuilder; step++) {
+    stepSimulation(carpState, 0.1);
+    if (cBld.state === 'active') {
+      for (const s of carpState.settlers.values()) {
+        if (s.faction === FACTION.PLAYER && s.role === 'builder' && s.state === 'returning_home' && s.waypoints?.length >= 2) {
+          // Every intermediate waypoint except final HQ door step should match the road/flag network!
+          const roadHits = s.waypoints.slice(0, -1).filter((wp) => {
+            const wi = carpState.map.idx(Math.round(wp.x), Math.round(wp.y));
+            return carpState.flagAt.has(wi) || (carpState.roadVertexCount.get(wi) || 0) > 0;
+          }).length;
+          assert.ok(
+            roadHits >= s.waypoints.length - 1,
+            `Carpenter must follow road waypoints home (${roadHits}/${s.waypoints.length - 1} on road)`
+          );
+          sawReturningBuilder = true;
+          break;
+        }
+      }
+    }
+  }
+  assert.equal(sawReturningBuilder, true, 'Should observe builder returning home along roads after finishing construction');
+
+  // Verify progressive building unlock chain:
+  // Tier 1 (basic + barracks) -> house -> school -> farm -> mill -> mines -> smelter -> armory/metalworks & mint
+  const ulState = createGameState(sandboxScenario);
+  const addActive = (t) => {
+    ulState.buildings.set(99000 + ulState.buildings.size, {
+      id: 99000 + ulState.buildings.size, type: t, faction: FACTION.PLAYER, state: 'active', x: 1, y: 1,
+    });
+  };
+  assert.equal(getBuildingUnlockStatus(ulState, 'woodcutter').unlocked, true, 'Woodcutter starts unlocked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'barracks').unlocked, true, 'Barracks starts unlocked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'house').unlocked, false, 'Peasant House starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'school').unlocked, false, 'School starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'farm').unlocked, false, 'Farm starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'mill').unlocked, false, 'Windmill starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'coal_mine').unlocked, false, 'Coal Mine starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'armory').unlocked, false, 'Armory starts locked');
+  assert.equal(getBuildingUnlockStatus(ulState, 'mint').unlocked, false, 'Mint starts locked');
+  addActive('woodcutter'); addActive('sawmill'); addActive('quarry');
+  assert.equal(getBuildingUnlockStatus(ulState, 'house').unlocked, true, 'House unlocks after Woodcutter + Sawmill + Quarry');
+  addActive('house');
+  assert.equal(getBuildingUnlockStatus(ulState, 'school').unlocked, true, 'School unlocks after Peasant House');
+  addActive('school');
+  assert.equal(getBuildingUnlockStatus(ulState, 'farm').unlocked, true, 'Farm unlocks after School');
+  addActive('farm');
+  assert.equal(getBuildingUnlockStatus(ulState, 'mill').unlocked, true, 'Windmill unlocks after Farm');
+  addActive('mill');
+  assert.equal(getBuildingUnlockStatus(ulState, 'coal_mine').unlocked, true, 'Coal Mine unlocks after Windmill');
+  assert.equal(getBuildingUnlockStatus(ulState, 'gold_mine').unlocked, true, 'Gold Mine unlocks after Windmill');
+  addActive('gold_mine');
+  assert.equal(getBuildingUnlockStatus(ulState, 'smelter').unlocked, true, 'Smelter unlocks after any Mine');
+  assert.equal(getBuildingUnlockStatus(ulState, 'mint').unlocked, true, 'Mint unlocks after Gold Mine');
+  addActive('smelter');
+  assert.equal(getBuildingUnlockStatus(ulState, 'metalworks').unlocked, true, 'Toolsmith unlocks after Smelter');
+  assert.equal(getBuildingUnlockStatus(ulState, 'armory').unlocked, true, 'Armory unlocks after Smelter');
 
   console.log(
     `All Flagstead simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +

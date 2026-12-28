@@ -190,32 +190,33 @@
     },
     "tree_palm": {
       "base": "assets/nature/tree_palm.png",
-      "width": 48,
-      "anchorX": 0.48,
-      "anchorY": 0.92,
-      "shadowRx": 12,
-      "shadowRy": 5,
+      "width": 52,
+      "anchorX": 0.46,
+      "anchorY": 0.94,
+      "shadowRx": 13,
+      "shadowRy": 5.5,
       "animations": [],
+      "windEnabled": true,
       "windStrip": "assets/nature/tree_palm_wind_strip.png",
-      "windFrames": 12,
+      "windFrames": 16,
       "windPadX": 8,
       "windPadTop": 6
     },
     "granite": {
       "base": "assets/nature/granite.png",
-      "width": 38,
+      "width": 72,
       "anchorX": 0.5,
       "anchorY": 0.86,
-      "shadowRx": 15,
-      "shadowRy": 6.5,
+      "shadowRx": 28,
+      "shadowRy": 12,
       "animations": []
     },
-    "granite_6": { "base": "assets/nature/granite_6.png", "width": 46, "anchorX": 0.5, "anchorY": 0.90, "shadowRx": 18, "shadowRy": 7.5 },
-    "granite_5": { "base": "assets/nature/granite_5.png", "width": 43, "anchorX": 0.5, "anchorY": 0.89, "shadowRx": 17, "shadowRy": 7.0 },
-    "granite_4": { "base": "assets/nature/granite_4.png", "width": 39, "anchorX": 0.5, "anchorY": 0.88, "shadowRx": 15.5, "shadowRy": 6.6 },
-    "granite_3": { "base": "assets/nature/granite_3.png", "width": 35, "anchorX": 0.5, "anchorY": 0.88, "shadowRx": 14, "shadowRy": 6.0 },
-    "granite_2": { "base": "assets/nature/granite_2.png", "width": 30, "anchorX": 0.5, "anchorY": 0.87, "shadowRx": 12, "shadowRy": 5.2 },
-    "granite_1": { "base": "assets/nature/granite_1.png", "width": 24, "anchorX": 0.5, "anchorY": 0.86, "shadowRx": 9.5, "shadowRy": 4.2 },
+    "granite_6": { "base": "assets/nature/granite_6.png", "width": 84, "anchorX": 0.5, "anchorY": 0.84, "shadowRx": 34, "shadowRy": 14.5 },
+    "granite_5": { "base": "assets/nature/granite_5.png", "width": 74, "anchorX": 0.5, "anchorY": 0.83, "shadowRx": 30, "shadowRy": 12.5 },
+    "granite_4": { "base": "assets/nature/granite_4.png", "width": 64, "anchorX": 0.5, "anchorY": 0.81, "shadowRx": 26, "shadowRy": 11.0 },
+    "granite_3": { "base": "assets/nature/granite_3.png", "width": 54, "anchorX": 0.5, "anchorY": 0.78, "shadowRx": 22, "shadowRy": 9.5 },
+    "granite_2": { "base": "assets/nature/granite_2.png", "width": 44, "anchorX": 0.5, "anchorY": 0.74, "shadowRx": 17.5, "shadowRy": 7.5 },
+    "granite_1": { "base": "assets/nature/granite_1.png", "width": 32, "anchorX": 0.5, "anchorY": 0.68, "shadowRx": 12.5, "shadowRy": 5.5 },
     "bush": {
       "base": "assets/nature/bush.png",
       "width": 24,
@@ -843,56 +844,56 @@
     "straw": {
       "base": "assets/humans/hats/hat_straw.png",
       "anchorX": 0.5,
-      "anchorY": 0.65,
-      "width": 22
+      "anchorY": 0.68,
+      "width": 12.2
     },
     "builder": {
       "base": "assets/humans/hats/hat_builder.png",
-      "anchorX": 0.46,
-      "anchorY": 0.65,
-      "width": 19
+      "anchorX": 0.5,
+      "anchorY": 0.76,
+      "width": 9.4
     },
     "woodsman": {
       "base": "assets/humans/hats/hat_woodsman.png",
       "anchorX": 0.5,
-      "anchorY": 0.66,
-      "width": 21
+      "anchorY": 0.74,
+      "width": 10.6
     },
     "miner": {
       "base": "assets/humans/hats/hat_miner.png",
       "anchorX": 0.48,
-      "anchorY": 0.65,
-      "width": 19
+      "anchorY": 0.72,
+      "width": 9.8
     },
     "baker": {
       "base": "assets/humans/hats/hat_baker.png",
       "anchorX": 0.5,
-      "anchorY": 0.66,
-      "width": 20
+      "anchorY": 0.78,
+      "width": 8.8
     },
     "smith": {
       "base": "assets/humans/hats/hat_smith.png",
-      "anchorX": 0.5,
-      "anchorY": 0.65,
-      "width": 19
+      "anchorX": 0.48,
+      "anchorY": 0.72,
+      "width": 9.2
     },
     "fisher": {
       "base": "assets/humans/hats/hat_fisher.png",
-      "anchorX": 0.52,
-      "anchorY": 0.65,
-      "width": 21
+      "anchorX": 0.5,
+      "anchorY": 0.62,
+      "width": 10.6
     },
     "scholar": {
       "base": "assets/humans/hats/hat_scholar.png",
       "anchorX": 0.5,
-      "anchorY": 0.65,
-      "width": 21
+      "anchorY": 0.66,
+      "width": 10.2
     },
     "kerchief": {
       "base": "assets/humans/hats/hat_kerchief.png",
-      "anchorX": 0.52,
-      "anchorY": 0.64,
-      "width": 19
+      "anchorX": 0.46,
+      "anchorY": 0.54,
+      "width": 9.6
     }
   }
 }

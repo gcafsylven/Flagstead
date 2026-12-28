@@ -244,6 +244,9 @@ export class UIController {
     });
 
     this.renderToasts();
+    if (this.app.buildBar?.syncUnlocks) {
+      this.app.buildBar.syncUnlocks();
+    }
   }
 
   renderToasts() {

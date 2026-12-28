@@ -525,8 +525,8 @@ export function drawNatureSprite(ctx, key, wx, wy, scale, sway = 0, seed = 0, ti
       const frames = Math.max(1, def.windFrames || 12);
       const cw = wImg.naturalWidth / frames;
       const ch = wImg.naturalHeight;
-      const gustSlow = Math.sin(time * 0.34 - wx * 0.004 - wy * 0.003) * 0.06;
-      const rawPhase = time * 0.52 - wx * 0.0032 - wy * 0.0022 + (seed % 97) * 0.173 + gustSlow;
+      const gustSlow = Math.sin(time * 0.22 - wx * 0.003 - wy * 0.002) * 0.03;
+      const rawPhase = time * 0.28 - wx * 0.0028 - wy * 0.0020 + (seed % 97) * 0.173 + gustSlow;
       const normPhase = ((rawPhase % 1) + 1) % 1;
       const frameIdx = Math.floor(normPhase * frames) % frames;
       const padX = def.windPadX || 0;

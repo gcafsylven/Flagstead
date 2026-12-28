@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// Flagstead — Imported Tree Base & 16-Frame Layered Multi-Bough Wind Strip Builder
-// Reads 2048x2048 transparent PNGs directly from "images to import/{birch,oak,pine}.png",
-// trims & premultiplied box-downsamples crisp bases (plus sunlit autumn oak variant),
-// and renders seamless 16-frame multi-bough wind strips with locked trunks/roots,
-// zero rubbery whole-tree bending, and zero sine-wave zoom bubbles.
+// Flagstead — Imported Tree Base & 16-Frame Calm Whisper-Subtle Wind Strip Builder
+// Reads high-detail transparent PNGs from:
+//   - "images to import/{birch,oak,pine}.png" (+ sunlit autumn oak variant)
+//   - "assets/_staging/palm_cutout.png" (matching storybook-medieval coastal palm)
+// Renders seamless 16-frame outer-tip branch-rustle wind strips with:
+//   - 100% locked trunks & roots (0 px movement)
+//   - Whisper-subtle outer-tip motion (ampX = 0.55..1.05 px, ampY = 0.05..0.14 px, rot = 0.22..0.42°)
+//   - Calm-pause cubic breeze curve so branches rest gently between soft rustles (zero seasickness!)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +14,7 @@ import zlib from 'node:zlib';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SRC_DIR = path.join(ROOT, 'images to import');
+const PALM_SRC = path.join(ROOT, 'assets/_staging/palm_cutout.png');
 const OUT_DIR = path.join(ROOT, 'assets/nature');
 const VERIFY_PATH = '/Users/christoffer.sylven/.gemini/antigravity/brain/c788326b-bdf4-4d2e-bca1-39189380af67/scratch/trees_imported_verify.png';
 const GRASS_PATH = path.join(ROOT, 'assets/terrain/grass.png');
@@ -116,8 +120,7 @@ const smoothstep = (e0, e1, x) => {
   return t * t * (3 - 2 * t);
 };
 
-// Trim transparent margins with safety padding
-function trimImage(img, alphaThresh = 12, padPx = 16) {
+function trimImage(img, alphaThresh = 12, padPx = 12) {
   const { width: w, height: h, rgba } = img;
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) {
@@ -144,7 +147,6 @@ function trimImage(img, alphaThresh = 12, padPx = 16) {
   return { width: nw, height: nh, rgba: out };
 }
 
-// Premultiplied area-average downsample (zero halos around crisp leaves!)
 function downsamplePremul(src, dstW, dstH) {
   const { width: sw, height: sh, rgba } = src;
   const out = new Uint8ClampedArray(dstW * dstH * 4);
@@ -190,8 +192,6 @@ function downsamplePremul(src, dstW, dstH) {
   return { width: dstW, height: dstH, rgba: out };
 }
 
-// Convert green oak foliage into warm sunlit autumn gold / amber / burnt orange / crimson
-// while keeping the brown oak trunk & roots completely untouched.
 function recolorAutumn(img) {
   const { width: w, height: h, rgba } = img;
   const out = new Uint8ClampedArray(rgba);
@@ -200,10 +200,8 @@ function recolorAutumn(img) {
     for (let x = 0; x < w; x++) {
       const nx = x / w;
       const i = (y * w + x) * 4;
-      const a = out[i + 3];
-      if (a < 8) continue;
+      if (out[i + 3] < 8) continue;
       const r = out[i], g = out[i + 1], b = out[i + 2];
-      // Protect lower trunk and obvious brown bark
       if (ny > 0.72 && Math.abs(nx - 0.5) < 0.16) continue;
       const isFoliage = g > r * 0.88 && g > b * 1.15 && (g - b) > 12;
       if (!isFoliage) continue;
@@ -212,7 +210,6 @@ function recolorAutumn(img) {
       if (greenness <= 0.01) continue;
 
       const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      // Gentle multi-lobe autumn warmth (gold crown tips, amber/orange mid, russet/crimson accents)
       const wave =
         Math.sin(nx * 9.5 + ny * 6.2) * 0.5 +
         Math.sin(nx * 17.3 - ny * 11.1 + 1.4) * 0.3 +
@@ -220,41 +217,28 @@ function recolorAutumn(img) {
       const sunBias = clamp01((lum - 0.18) / 0.52);
       const t = clamp01(0.48 + wave * 0.38 + sunBias * 0.22 - ny * 0.14);
 
-      // Rich painterly palette stops: deep russet -> burnt orange -> amber -> sunlit gold
       let tr, tg, tb;
       if (t < 0.34) {
         const u = t / 0.34;
-        tr = 112 + u * (174 - 112);
-        tg = 42 + u * (74 - 42);
-        tb = 24 + u * (24 - 24);
+        tr = 112 + u * 62; tg = 42 + u * 32; tb = 24;
       } else if (t < 0.68) {
         const u = (t - 0.34) / 0.34;
-        tr = 174 + u * (216 - 174);
-        tg = 74 + u * (126 - 74);
-        tb = 24 + u * (28 - 24);
+        tr = 174 + u * 42; tg = 74 + u * 52; tb = 24 + u * 4;
       } else {
         const u = (t - 0.68) / 0.32;
-        tr = 216 + u * (234 - 216);
-        tg = 126 + u * (178 - 126);
-        tb = 28 + u * (42 - 28);
+        tr = 216 + u * 18; tg = 126 + u * 52; tb = 28 + u * 14;
       }
 
-      // Preserve the hand-painted light/shadow modeling of the original oak leaves
       const shade = clamp01(0.36 + lum * 1.18);
-      const nr = tr * shade;
-      const ng = tg * shade;
-      const nb = tb * shade;
-
       const mix = greenness * 0.96;
-      out[i] = clamp255(r + (nr - r) * mix);
-      out[i + 1] = clamp255(g + (ng - g) * mix);
-      out[i + 2] = clamp255(b + (nb - b) * mix);
+      out[i] = clamp255(r + (tr * shade - r) * mix);
+      out[i + 1] = clamp255(g + (tg * shade - g) * mix);
+      out[i + 2] = clamp255(b + (tb * shade - b) * mix);
     }
   }
   return { width: w, height: h, rgba: out };
 }
 
-// Trunk & root lock masks (1.0 = locked static bark/root, 0.0 = movable foliage)
 function buildTrunkMask(species, img) {
   const { width: w, height: h, rgba } = img;
   const mask = new Float32Array(w * h);
@@ -263,45 +247,42 @@ function buildTrunkMask(species, img) {
     for (let x = 0; x < w; x++) {
       const nx = x / w;
       const i = (y * w + x) * 4;
-      const a = rgba[i + 3];
-      if (a < 8) continue;
+      if (rgba[i + 3] < 8) continue;
       const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-      const maxC = Math.max(r, g, b);
-      const minC = Math.min(r, g, b);
+      const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
       const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
       const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 
       let lock = 0;
       if (species === 'birch') {
-        // White/cream birch bark + lower trunk & roots
         if (ny > 0.65) lock = smoothstep(0.65, 0.72, ny);
         if (sat < 0.27 && lum > 0.30 && nx > 0.33 && nx < 0.68 && ny > 0.18) {
-          lock = Math.max(lock, smoothstep(0.27, 0.15, sat) * 0.96);
+          lock = Math.max(lock, smoothstep(0.27, 0.15, sat) * 0.98);
         }
-        // Dark horizontal birch bark lenticels along the central trunk
         if (ny > 0.50 && Math.abs(nx - 0.50) < 0.11 && sat < 0.34) {
           lock = Math.max(lock, smoothstep(0.11, 0.06, Math.abs(nx - 0.50)));
         }
       } else if (species === 'oak' || species === 'autumn') {
-        // Lower oak trunk & gnarled root flare
         if (ny > 0.68) lock = smoothstep(0.68, 0.76, ny);
-        // Warm brown bark branches & trunk interior
         const isBrownBark = r > g * 1.03 && b < g * 0.92 && (r - b) > 12;
         if (isBrownBark && ny > 0.28) {
           if (species === 'autumn') {
-            // In autumn oak, lock only center trunk column + bottom roots (not orange outer leaves)
             const core = smoothstep(0.24, 0.10, Math.abs(nx - 0.50)) * smoothstep(0.36, 0.56, ny);
             lock = Math.max(lock, core);
           } else {
-            lock = Math.max(lock, smoothstep(0.03, 0.10, (r - g) / Math.max(1, r)) * 0.92);
+            lock = Math.max(lock, smoothstep(0.03, 0.10, (r - g) / Math.max(1, r)) * 0.95);
           }
         }
       } else if (species === 'pine') {
-        // Lower trunk & root flare strictly locked; narrow central core
-        if (ny > 0.76) lock = smoothstep(0.76, 0.83, ny);
-        if (Math.abs(nx - 0.50) < 0.08 && ny > 0.70) {
-          lock = Math.max(lock, smoothstep(0.08, 0.035, Math.abs(nx - 0.50)) * smoothstep(0.70, 0.77, ny));
+        if (ny > 0.75) lock = smoothstep(0.75, 0.82, ny);
+        if (Math.abs(nx - 0.50) < 0.09 && ny > 0.68) {
+          lock = Math.max(lock, smoothstep(0.09, 0.04, Math.abs(nx - 0.50)) * smoothstep(0.68, 0.75, ny));
         }
+      } else if (species === 'palm') {
+        // Lock the entire ringed palm trunk, roots & coconut cluster!
+        if (ny > 0.44) lock = smoothstep(0.44, 0.50, ny);
+        const isBrown = r > g * 1.05 && b < g * 0.88 && (r - b) > 18;
+        if (isBrown && ny > 0.36) lock = Math.max(lock, 0.98);
       }
       mask[y * w + x] = clamp01(lock);
     }
@@ -309,7 +290,6 @@ function buildTrunkMask(species, img) {
   return mask;
 }
 
-// Bilinear premultiplied RGBA sample from a float/Uint8Clamped image buffer
 function samplePremul(rgba, w, h, fx, fy) {
   if (fx < -0.5 || fy < -0.5 || fx > w - 0.5 || fy > h - 0.5) return [0, 0, 0, 0];
   const cx = Math.max(0, Math.min(w - 1.001, fx));
@@ -323,65 +303,63 @@ function samplePremul(rgba, w, h, fx, fy) {
   const i01 = (y1 * w + x0) * 4, i11 = (y1 * w + x1) * 4;
   const a00 = rgba[i00 + 3] / 255, a10 = rgba[i10 + 3] / 255;
   const a01 = rgba[i01 + 3] / 255, a11 = rgba[i11 + 3] / 255;
-  const pr = rgba[i00] * a00 * w00 + rgba[i10] * a10 * w10 + rgba[i01] * a01 * w01 + rgba[i11] * a11 * w11;
-  const pg = rgba[i00 + 1] * a00 * w00 + rgba[i10 + 1] * a10 * w10 + rgba[i01 + 1] * a01 * w01 + rgba[i11 + 1] * a11 * w11;
-  const pb = rgba[i00 + 2] * a00 * w00 + rgba[i10 + 2] * a10 * w10 + rgba[i01 + 2] * a01 * w01 + rgba[i11 + 2] * a11 * w11;
-  const pa = a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11;
-  return [pr, pg, pb, pa];
+  return [
+    rgba[i00] * a00 * w00 + rgba[i10] * a10 * w10 + rgba[i01] * a01 * w01 + rgba[i11] * a11 * w11,
+    rgba[i00 + 1] * a00 * w00 + rgba[i10 + 1] * a10 * w10 + rgba[i01 + 1] * a01 * w01 + rgba[i11 + 1] * a11 * w11,
+    rgba[i00 + 2] * a00 * w00 + rgba[i10 + 2] * a10 * w10 + rgba[i01 + 2] * a01 * w01 + rgba[i11 + 2] * a11 * w11,
+    a00 * w00 + a10 * w10 + a01 * w01 + a11 * w11,
+  ];
 }
 
-// Anatomical bough cluster definitions (normalized to trimmed tree bbox)
-// Each cluster moves with scale=1.0 via subtle translation (ampX, ampY in output px)
-// and micro-pivot rotation (rotDeg) around its inner branch attachment (px, py).
+// Whisper-subtle outer-tip branch clusters (ampX = 0.55..1.05 px, ampY = 0.05..0.14 px, rot = 0.22..0.42°)
+// Tightened radii keep inner canopy bulk calm & rock-solid so trees never induce seasickness!
 const CLUSTER_SPECS = {
   birch: [
-    // { cx, cy, rx, ry, px, py, ampX, ampY, rotDeg, phase, layer }
-    { cx: 0.50, cy: 0.14, rx: 0.21, ry: 0.13, px: 0.50, py: 0.27, ampX: 2.0, ampY: 0.55, rotDeg: 0.85, phase: 0.00 },
-    { cx: 0.65, cy: 0.22, rx: 0.17, ry: 0.12, px: 0.54, py: 0.30, ampX: 2.2, ampY: 0.65, rotDeg: 0.80, phase: 0.92 },
-    { cx: 0.35, cy: 0.21, rx: 0.17, ry: 0.12, px: 0.46, py: 0.29, ampX: 2.1, ampY: 0.60, rotDeg: 0.80, phase: 1.78 },
-    { cx: 0.29, cy: 0.36, rx: 0.18, ry: 0.13, px: 0.42, py: 0.38, ampX: 2.4, ampY: 0.70, rotDeg: 0.90, phase: 2.65 },
-    { cx: 0.72, cy: 0.36, rx: 0.18, ry: 0.14, px: 0.58, py: 0.40, ampX: 2.3, ampY: 0.70, rotDeg: 0.85, phase: 3.55 },
-    { cx: 0.27, cy: 0.53, rx: 0.17, ry: 0.16, px: 0.41, py: 0.49, ampX: 2.5, ampY: 0.85, rotDeg: 0.90, phase: 4.35 },
-    { cx: 0.71, cy: 0.53, rx: 0.18, ry: 0.16, px: 0.58, py: 0.49, ampX: 2.5, ampY: 0.80, rotDeg: 0.85, phase: 5.18 },
-    { cx: 0.49, cy: 0.41, rx: 0.16, ry: 0.12, px: 0.49, py: 0.49, ampX: 1.6, ampY: 0.50, rotDeg: 0.60, phase: 2.15 },
+    { cx: 0.50, cy: 0.13, rx: 0.17, ry: 0.11, px: 0.50, py: 0.26, ampX: 0.72, ampY: 0.08, rotDeg: 0.30, phase: 0.00 },
+    { cx: 0.66, cy: 0.22, rx: 0.14, ry: 0.10, px: 0.54, py: 0.30, ampX: 0.85, ampY: 0.10, rotDeg: 0.34, phase: 1.15 },
+    { cx: 0.34, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.46, py: 0.29, ampX: 0.82, ampY: 0.09, rotDeg: 0.32, phase: 2.30 },
+    { cx: 0.27, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.41, py: 0.38, ampX: 0.92, ampY: 0.11, rotDeg: 0.38, phase: 3.45 },
+    { cx: 0.74, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.59, py: 0.40, ampX: 0.90, ampY: 0.11, rotDeg: 0.36, phase: 4.50 },
+    { cx: 0.26, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.40, py: 0.48, ampX: 1.00, ampY: 0.13, rotDeg: 0.40, phase: 5.45 },
+    { cx: 0.72, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.59, py: 0.48, ampX: 0.98, ampY: 0.12, rotDeg: 0.38, phase: 0.72 },
   ],
   oak: [
-    { cx: 0.49, cy: 0.17, rx: 0.23, ry: 0.14, px: 0.49, py: 0.31, ampX: 1.8, ampY: 0.45, rotDeg: 0.65, phase: 0.10 },
-    { cx: 0.31, cy: 0.22, rx: 0.17, ry: 0.13, px: 0.43, py: 0.33, ampX: 2.0, ampY: 0.55, rotDeg: 0.70, phase: 1.05 },
-    { cx: 0.67, cy: 0.23, rx: 0.18, ry: 0.13, px: 0.56, py: 0.34, ampX: 2.1, ampY: 0.55, rotDeg: 0.75, phase: 1.95 },
-    { cx: 0.20, cy: 0.35, rx: 0.16, ry: 0.13, px: 0.36, py: 0.40, ampX: 2.3, ampY: 0.65, rotDeg: 0.80, phase: 2.85 },
-    { cx: 0.18, cy: 0.50, rx: 0.16, ry: 0.13, px: 0.35, py: 0.49, ampX: 2.2, ampY: 0.70, rotDeg: 0.75, phase: 3.75 },
-    { cx: 0.80, cy: 0.38, rx: 0.16, ry: 0.14, px: 0.63, py: 0.42, ampX: 2.3, ampY: 0.60, rotDeg: 0.80, phase: 4.55 },
-    { cx: 0.75, cy: 0.53, rx: 0.18, ry: 0.13, px: 0.60, py: 0.52, ampX: 2.2, ampY: 0.68, rotDeg: 0.78, phase: 5.40 },
-    { cx: 0.34, cy: 0.45, rx: 0.16, ry: 0.12, px: 0.44, py: 0.50, ampX: 1.5, ampY: 0.45, rotDeg: 0.55, phase: 0.62 },
-    { cx: 0.63, cy: 0.45, rx: 0.16, ry: 0.12, px: 0.55, py: 0.51, ampX: 1.5, ampY: 0.45, rotDeg: 0.55, phase: 3.22 },
+    { cx: 0.49, cy: 0.16, rx: 0.19, ry: 0.11, px: 0.49, py: 0.30, ampX: 0.65, ampY: 0.07, rotDeg: 0.26, phase: 0.20 },
+    { cx: 0.30, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.43, py: 0.33, ampX: 0.74, ampY: 0.08, rotDeg: 0.28, phase: 1.35 },
+    { cx: 0.68, cy: 0.22, rx: 0.15, ry: 0.10, px: 0.56, py: 0.34, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 2.48 },
+    { cx: 0.18, cy: 0.35, rx: 0.13, ry: 0.11, px: 0.35, py: 0.40, ampX: 0.88, ampY: 0.10, rotDeg: 0.34, phase: 3.60 },
+    { cx: 0.17, cy: 0.50, rx: 0.13, ry: 0.11, px: 0.34, py: 0.49, ampX: 0.82, ampY: 0.11, rotDeg: 0.32, phase: 4.72 },
+    { cx: 0.81, cy: 0.38, rx: 0.13, ry: 0.11, px: 0.64, py: 0.42, ampX: 0.86, ampY: 0.10, rotDeg: 0.34, phase: 5.58 },
+    { cx: 0.76, cy: 0.53, rx: 0.14, ry: 0.11, px: 0.61, py: 0.52, ampX: 0.80, ampY: 0.11, rotDeg: 0.30, phase: 0.90 },
   ],
   pine: [
-    // Apex tip
-    { cx: 0.50, cy: 0.14, rx: 0.16, ry: 0.11, px: 0.50, py: 0.25, ampX: 1.9, ampY: 0.30, rotDeg: 0.85, phase: 0.00 },
-    // Tier 1 pair
-    { cx: 0.41, cy: 0.26, rx: 0.13, ry: 0.08, px: 0.49, py: 0.24, ampX: 1.7, ampY: 0.35, rotDeg: 0.65, phase: 0.82 },
-    { cx: 0.59, cy: 0.26, rx: 0.13, ry: 0.08, px: 0.51, py: 0.24, ampX: 1.7, ampY: 0.35, rotDeg: 0.65, phase: 1.58 },
-    // Tier 2 pair
-    { cx: 0.36, cy: 0.37, rx: 0.16, ry: 0.09, px: 0.49, py: 0.35, ampX: 1.9, ampY: 0.45, rotDeg: 0.72, phase: 2.32 },
-    { cx: 0.64, cy: 0.37, rx: 0.16, ry: 0.09, px: 0.51, py: 0.35, ampX: 1.9, ampY: 0.45, rotDeg: 0.72, phase: 3.04 },
-    // Tier 3 pair
-    { cx: 0.31, cy: 0.48, rx: 0.19, ry: 0.10, px: 0.49, py: 0.46, ampX: 2.1, ampY: 0.55, rotDeg: 0.78, phase: 3.82 },
-    { cx: 0.69, cy: 0.48, rx: 0.19, ry: 0.10, px: 0.51, py: 0.46, ampX: 2.1, ampY: 0.55, rotDeg: 0.78, phase: 4.56 },
-    // Tier 4 pair
-    { cx: 0.26, cy: 0.60, rx: 0.22, ry: 0.10, px: 0.48, py: 0.57, ampX: 2.2, ampY: 0.62, rotDeg: 0.80, phase: 5.20 },
-    { cx: 0.74, cy: 0.60, rx: 0.22, ry: 0.10, px: 0.52, py: 0.57, ampX: 2.2, ampY: 0.62, rotDeg: 0.80, phase: 0.42 },
-    // Tier 5 bottom bough tips (outermost left/right)
-    { cx: 0.23, cy: 0.71, rx: 0.21, ry: 0.10, px: 0.44, py: 0.67, ampX: 1.9, ampY: 0.55, rotDeg: 0.70, phase: 1.95 },
-    { cx: 0.77, cy: 0.71, rx: 0.21, ry: 0.10, px: 0.56, py: 0.67, ampX: 1.9, ampY: 0.55, rotDeg: 0.70, phase: 4.10 },
+    { cx: 0.50, cy: 0.13, rx: 0.13, ry: 0.09, px: 0.50, py: 0.24, ampX: 0.70, ampY: 0.05, rotDeg: 0.32, phase: 0.00 },
+    { cx: 0.40, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.49, py: 0.24, ampX: 0.62, ampY: 0.06, rotDeg: 0.24, phase: 1.05 },
+    { cx: 0.60, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.51, py: 0.24, ampX: 0.62, ampY: 0.06, rotDeg: 0.24, phase: 2.15 },
+    { cx: 0.34, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.49, py: 0.35, ampX: 0.70, ampY: 0.08, rotDeg: 0.28, phase: 3.18 },
+    { cx: 0.66, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.51, py: 0.35, ampX: 0.70, ampY: 0.08, rotDeg: 0.28, phase: 4.22 },
+    { cx: 0.29, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.49, py: 0.46, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 5.10 },
+    { cx: 0.71, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.51, py: 0.46, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 0.58 },
+    { cx: 0.24, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.48, py: 0.57, ampX: 0.85, ampY: 0.10, rotDeg: 0.32, phase: 1.65 },
+    { cx: 0.76, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.52, py: 0.57, ampX: 0.85, ampY: 0.10, rotDeg: 0.32, phase: 2.82 },
+    { cx: 0.21, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.44, py: 0.67, ampX: 0.76, ampY: 0.09, rotDeg: 0.28, phase: 3.92 },
+    { cx: 0.79, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.56, py: 0.67, ampX: 0.76, ampY: 0.09, rotDeg: 0.28, phase: 5.45 },
+  ],
+  palm: [
+    // Subtle independent outer frond tips only — trunk & coconuts strictly locked!
+    { cx: 0.34, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.50, py: 0.28, ampX: 0.90, ampY: 0.10, rotDeg: 0.38, phase: 0.00 },
+    { cx: 0.66, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.52, py: 0.28, ampX: 0.88, ampY: 0.10, rotDeg: 0.36, phase: 1.40 },
+    { cx: 0.18, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.44, py: 0.32, ampX: 1.02, ampY: 0.14, rotDeg: 0.42, phase: 2.75 },
+    { cx: 0.82, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.58, py: 0.32, ampX: 1.00, ampY: 0.14, rotDeg: 0.40, phase: 4.10 },
+    { cx: 0.22, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.42, py: 0.36, ampX: 0.95, ampY: 0.12, rotDeg: 0.40, phase: 5.20 },
+    { cx: 0.76, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.56, py: 0.36, ampX: 0.95, ampY: 0.12, rotDeg: 0.38, phase: 0.85 },
   ],
 };
 
-// Build a 16-frame seamless layered multi-bough wind strip at 2x working res, then premul downsample
 function buildWindStrip(species, base2x, baseOutW, baseOutH) {
   const workW = base2x.width;
   const workH = base2x.height;
-  const scaleFactor = workW / baseOutW; // ~2.0
+  const scaleFactor = workW / baseOutW;
   const padX2 = Math.round(PAD_X * scaleFactor);
   const padTop2 = Math.round(PAD_TOP * scaleFactor);
   const cellW2 = workW + padX2 * 2;
@@ -394,7 +372,6 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
   const trunkMask = buildTrunkMask(species, base2x);
   const specs = CLUSTER_SPECS[species === 'autumn' ? 'oak' : species];
 
-  // Precompute static underlay (darkens movable interior slightly so shifts reveal rich canopy depth)
   const totalMoveMask = new Float32Array(workW * workH);
   const clusterLayers = specs.map((sp) => {
     const cx = sp.cx * workW, cy = sp.cy * workH;
@@ -407,8 +384,7 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
         const dx = (x - cx) / rx;
         const d = Math.hypot(dx, dy);
         if (d >= 1) continue;
-        // Soft cosine-feathered edge so clusters blend invisibly into neighbors
-        const feather = 0.5 * (1 + Math.cos(Math.PI * smoothstep(0.32, 1.0, d)));
+        const feather = 0.5 * (1 + Math.cos(Math.PI * smoothstep(0.28, 1.0, d)));
         const idx = y * workW + x;
         const w = feather * (1 - trunkMask[idx]);
         if (w <= 0.004) continue;
@@ -425,15 +401,13 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
     return { sp, layer, px: sp.px * workW + padX2, py: sp.py * workH + padTop2 };
   });
 
-  // Underlay image at cellW2 x cellH2
-  const underlay = new Float32Array(cellW2 * cellH2 * 4); // premul RGBA
+  const underlay = new Float32Array(cellW2 * cellH2 * 4);
   for (let y = 0; y < workH; y++) {
     for (let x = 0; x < workW; x++) {
       const si = (y * workW + x) * 4;
       const a = base2x.rgba[si + 3] / 255;
       if (a <= 0) continue;
-      // Slightly darken covered interior leaves so moving outer tufts reveal depth instead of gaps
-      const shade = 1 - totalMoveMask[y * workW + x] * 0.14;
+      const shade = 1 - totalMoveMask[y * workW + x] * 0.10;
       const di = ((y + padTop2) * cellW2 + (x + padX2)) * 4;
       underlay[di] = base2x.rgba[si] * shade * a;
       underlay[di + 1] = base2x.rgba[si + 1] * shade * a;
@@ -442,7 +416,6 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
     }
   }
 
-  // Also precompute a locked trunk/root overlay drawn LAST so bark & roots NEVER blur or drift
   const trunkOverlay = new Float32Array(cellW2 * cellH2 * 4);
   for (let y = 0; y < workH; y++) {
     for (let x = 0; x < workW; x++) {
@@ -467,21 +440,21 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
     const theta = (2 * Math.PI * f) / FRAMES;
     frameBuf.set(underlay);
 
-    // Composite each independent anatomical bough cluster with scale = 1.0
     for (const cl of clusterLayers) {
       const { sp, layer, px, py } = cl;
-      const gust = Math.sin(theta + sp.phase) + 0.28 * Math.sin(2 * theta + sp.phase * 1.7);
-      const lift = Math.cos(theta + sp.phase * 1.15) * 0.72 + 0.24 * Math.sin(2 * theta + sp.phase * 0.9);
+      // Calm-pause cubic breeze curve: rests quietly between soft rustles (zero seasick wave!)
+      const pulse = Math.sin(theta + sp.phase);
+      const gust = pulse * pulse * pulse * 0.85 + 0.15 * Math.sin(2 * theta + sp.phase * 1.7);
+      const dyPulse = Math.sin(theta + sp.phase * 1.3);
       const dx = gust * sp.ampX * scaleFactor;
-      const dy = lift * sp.ampY * scaleFactor;
+      const dy = dyPulse * sp.ampY * scaleFactor;
       const ang = gust * ((sp.rotDeg * Math.PI) / 180);
       const cosA = Math.cos(-ang), sinA = Math.sin(-ang);
 
-      // Tight bounding box inside cellW2 x cellH2
-      const bx0 = Math.max(0, Math.floor((sp.cx - sp.rx) * workW + padX2 + dx - 10));
-      const bx1 = Math.min(cellW2 - 1, Math.ceil((sp.cx + sp.rx) * workW + padX2 + dx + 10));
-      const by0 = Math.max(0, Math.floor((sp.cy - sp.ry) * workH + padTop2 + dy - 10));
-      const by1 = Math.min(cellH2 - 1, Math.ceil((sp.cy + sp.ry) * workH + padTop2 + dy + 10));
+      const bx0 = Math.max(0, Math.floor((sp.cx - sp.rx) * workW + padX2 + dx - 8));
+      const bx1 = Math.min(cellW2 - 1, Math.ceil((sp.cx + sp.rx) * workW + padX2 + dx + 8));
+      const by0 = Math.max(0, Math.floor((sp.cy - sp.ry) * workH + padTop2 + dy - 8));
+      const by1 = Math.min(cellH2 - 1, Math.ceil((sp.cy + sp.ry) * workH + padTop2 + dy + 8));
 
       for (let y = by0; y <= by1; y++) {
         const wy = y - dy - py;
@@ -501,7 +474,6 @@ function buildWindStrip(species, base2x, baseOutW, baseOutH) {
       }
     }
 
-    // Re-lock trunk & roots on top (0 px movement guaranteed)
     for (let i = 0; i < frameBuf.length; i += 4) {
       const ta = trunkOverlay[i + 3];
       if (ta > 0.004) {
@@ -556,30 +528,28 @@ function blitOver(dst, dw, dh, src, sw, sh, ox, oy) {
   }
 }
 
-// Target output dimensions (matching crisp painterly proportions in-game)
 const SPECIES_PLAN = [
-  { key: 'tree_birch', species: 'birch', src: 'birch.png', maxW: 192, maxH: 224 },
-  { key: 'tree_oak', species: 'oak', src: 'oak.png', maxW: 224, maxH: 218 },
-  { key: 'tree_pine', species: 'pine', src: 'pine.png', maxW: 178, maxH: 242 },
-  { key: 'tree_autumn', species: 'autumn', src: 'oak.png', maxW: 224, maxH: 218 },
+  { key: 'tree_birch', species: 'birch', fp: path.join(SRC_DIR, 'birch.png'), maxW: 192, maxH: 224 },
+  { key: 'tree_oak', species: 'oak', fp: path.join(SRC_DIR, 'oak.png'), maxW: 224, maxH: 218 },
+  { key: 'tree_pine', species: 'pine', fp: path.join(SRC_DIR, 'pine.png'), maxW: 178, maxH: 242 },
+  { key: 'tree_autumn', species: 'autumn', fp: path.join(SRC_DIR, 'oak.png'), maxW: 224, maxH: 218 },
+  { key: 'tree_palm', species: 'palm', fp: PALM_SRC, maxW: 198, maxH: 236 },
 ];
 
 const sourceCache = new Map();
 const verifyRows = [];
 
 for (const item of SPECIES_PLAN) {
-  if (!sourceCache.has(item.src)) {
-    const fp = path.join(SRC_DIR, item.src);
-    console.log(`Reading ${fp}...`);
-    const parsed = parsePNG(fs.readFileSync(fp));
-    sourceCache.set(item.src, trimImage(parsed, 12, 18));
+  if (!sourceCache.has(item.fp)) {
+    console.log(`Reading ${item.fp}...`);
+    const parsed = parsePNG(fs.readFileSync(item.fp));
+    sourceCache.set(item.fp, trimImage(parsed, 12, 12));
   }
-  let trimmed = sourceCache.get(item.src);
+  const trimmed = sourceCache.get(item.fp);
   const scale = Math.min(item.maxW / trimmed.width, item.maxH / trimmed.height);
   const outW = Math.round(trimmed.width * scale);
   const outH = Math.round(trimmed.height * scale);
 
-  // Build crisp 2x working res (premultiplied downsample directly from 2048px!)
   let base2x = downsamplePremul(trimmed, outW * 2, outH * 2);
   if (item.species === 'autumn') {
     base2x = recolorAutumn(base2x);
@@ -593,12 +563,12 @@ for (const item of SPECIES_PLAN) {
   const { strip, outCellW, outCellH, previewFrames } = buildWindStrip(item.species, base2x, outW, outH);
   const stripPath = path.join(OUT_DIR, `${item.key}_wind_strip.png`);
   writePNG(stripPath, strip.width, strip.height, strip.rgba);
-  console.log(`  Wrote ${path.relative(ROOT, stripPath)} (${FRAMES}f, cell=${outCellW}x${outCellH}, total=${strip.width}x${strip.height})`);
+  console.log(`  Wrote ${path.relative(ROOT, stripPath)} (${FRAMES}f, cell=${outCellW}x${outCellH})`);
 
-  verifyRows.push({ key: item.key, base: baseOut, outCellW, outCellH, previewFrames });
+  verifyRows.push({ key: item.key, base: baseOut, previewFrames });
 }
 
-// Build diagnostic contact sheet: Base | F0 | F4 | F8 | F12 | Amplified |F4 - F12| Diff
+// Diagnostic contact sheet: Base | F0 | F4 | F8 | F12 | Amplified |F4 - F12| Diff
 const grass = fs.existsSync(GRASS_PATH) ? parsePNG(fs.readFileSync(GRASS_PATH)) : null;
 const cellW = 248, cellH = 260, cols = 6, rows = verifyRows.length;
 const sheetW = cellW * cols, sheetH = cellH * rows;
@@ -609,7 +579,6 @@ for (let r = 0; r < rows; r++) {
   const oy = r * cellH;
   for (let c = 0; c < cols; c++) {
     const ox = c * cellW;
-    // Fill background: tiled grass for cols 0..4, dark slate for diff col 5
     for (let y = 0; y < cellH; y++) {
       for (let x = 0; x < cellW; x++) {
         const di = ((oy + y) * sheetW + (ox + x)) * 4;
@@ -640,16 +609,17 @@ for (let r = 0; r < rows; r++) {
       for (let y = 0; y < a.height; y++) {
         for (let x = 0; x < a.width; x++) {
           const si = (y * a.width + x) * 4;
-          const dr = Math.abs(a.rgba[si] - b.rgba[si]);
-          const dg = Math.abs(a.rgba[si + 1] - b.rgba[si + 1]);
-          const db = Math.abs(a.rgba[si + 2] - b.rgba[si + 2]);
-          const da = Math.abs(a.rgba[si + 3] - b.rgba[si + 3]);
-          const m = clamp255((dr + dg + db + da) * 1.4);
+          const m = clamp255(
+            (Math.abs(a.rgba[si] - b.rgba[si]) +
+              Math.abs(a.rgba[si + 1] - b.rgba[si + 1]) +
+              Math.abs(a.rgba[si + 2] - b.rgba[si + 2]) +
+              Math.abs(a.rgba[si + 3] - b.rgba[si + 3])) * 2.2
+          );
           if (m > 2) {
             const di = ((by + y) * sheetW + (bx + x)) * 4;
-            sheet[di] = clamp255(m * 1.2);
-            sheet[di + 1] = clamp255(m * 0.72);
-            sheet[di + 2] = clamp255(255 - m * 0.4);
+            sheet[di] = clamp255(m * 1.15);
+            sheet[di + 1] = clamp255(m * 0.78);
+            sheet[di + 2] = clamp255(255 - m * 0.35);
             sheet[di + 3] = 255;
           }
         }
