@@ -10,7 +10,7 @@ import {
   getNeighbors,
   gridToWorld,
 } from '../constants.js';
-import { isWaterTerrain } from '../mapGen.js';
+import { isTree, isWaterTerrain } from '../mapGen.js';
 import { drawNatureSprite, getTerrainImage, getTerrainPattern, onWorldSpritesUpdated } from '../worldSprites.js';
 
 // Base RGB colors for each biome terrain type (rich natural Flagstead palette)
@@ -18,8 +18,8 @@ export const TERRAIN_RGB = {
   [TERRAIN.WATER]:      [44, 126, 184],
   [TERRAIN.DEEP_WATER]: [22, 72, 132],
   [TERRAIN.SAND]:       [216, 196, 138],
-  [TERRAIN.GRASS]:      [96, 152, 64],
-  [TERRAIN.MEADOW]:     [116, 170, 72],
+  [TERRAIN.GRASS]:      [96, 134, 62],
+  [TERRAIN.MEADOW]:     [116, 150, 70],
   [TERRAIN.MOUNTAIN]:   [134, 126, 118],
   [TERRAIN.SNOW]:       [236, 242, 248],
   [TERRAIN.SWAMP]:      [72, 102, 68],
@@ -134,6 +134,10 @@ function getTerrainStamps() {
     hillShadow:           makeGaussianStamp([12, 30, 12],    0.48),
     crestGlow:            makeGaussianStamp([255, 252, 210], 0.16),
     valleyAO:             makeGaussianStamp([14, 34, 18],    0.20),
+    earthPatch:           makeSoftStamp([122, 102, 70],  0.34, 0.48, 0.18, 0.05),
+    mossPatch:            makeSoftStamp([58, 86, 40],    0.28, 0.50, 0.15, 0.03),
+    sunMeadow:            makeSoftStamp([168, 166, 86],  0.22, 0.50, 0.12, 0.02),
+    forestFloor:          makeSoftStamp([76, 68, 42],    0.42, 0.50, 0.22, 0.05),
     fogDim:               makeSoftStamp([14, 18, 24],   0.46, 0.58, 0.30),
     fogBlack:             makeSoftStamp([20, 24, 30],   1.00, 0.68, 0.94),
   };
@@ -330,6 +334,63 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
       } else {
         if (t !== TERRAIN.GRASS && stamps[t]) {
           cctx.drawImage(stamps[t], pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
+        }
+        // Deterministic macro-variation & subtle natural imperfections baked per chunk (0 FPS cost!)
+        if (t === TERRAIN.GRASS || t === TERRAIN.MEADOW || t === TERRAIN.HIGHLAND || t === TERRAIN.DRYLAND) {
+          let h = Math.imul(x + 17, 374761393) ^ Math.imul(y + 31, 668265263);
+          h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+          const rVal = (h & 0xffff) / 65536;
+          const ox = (((h >>> 16) & 0xff) / 255 - 0.5) * 26;
+          const oy = (((h >>> 24) & 0xff) / 255 - 0.5) * 14;
+          const macroWave = Math.sin(x * 0.23 + y * 0.17) * 0.5 + Math.cos(x * 0.13 - y * 0.29) * 0.5;
+
+          if (macroWave > 0.32 && stamps.sunMeadow) {
+            cctx.globalAlpha = Math.min(0.65, (macroWave - 0.30) * 0.9);
+            cctx.drawImage(stamps.sunMeadow, pos.wx + ox - landRx * 1.15, pos.wy + oy - landRy * 1.15, landRx * 2.3, landRy * 2.3);
+          } else if (macroWave < -0.32 && stamps.mossPatch) {
+            cctx.globalAlpha = Math.min(0.62, (-macroWave - 0.30) * 0.85);
+            cctx.drawImage(stamps.mossPatch, pos.wx + ox - landRx * 1.1, pos.wy + oy - landRy * 1.1, landRx * 2.2, landRy * 2.2);
+          }
+          if (rVal > 0.84 && stamps.earthPatch) {
+            cctx.globalAlpha = 0.52 + (rVal - 0.84) * 2.2;
+            cctx.drawImage(stamps.earthPatch, pos.wx + ox - landRx * 0.72, pos.wy + oy - landRy * 0.65, landRx * 1.44, landRy * 1.30);
+          }
+          if (isTree(map.objectType[i]) && stamps.forestFloor) {
+            cctx.globalAlpha = 0.72;
+            cctx.drawImage(stamps.forestFloor, pos.wx - landRx * 0.78, pos.wy - landRy * 0.68, landRx * 1.56, landRy * 1.36);
+          }
+          cctx.globalAlpha = 1.0;
+
+          // Subtle hand-painted grass-blade, clover, dried-straw & limestone micro-flecks
+          if (rVal > 0.22) {
+            const specks = rVal > 0.72 ? 4 : rVal > 0.45 ? 2 : 1;
+            for (let k = 0; k < specks; k++) {
+              const sk = Math.imul(h ^ (k * 2654435761), 1597334677) >>> 0;
+              const sx = pos.wx + ((sk & 0xff) / 255 - 0.5) * (TILE_W * 0.92);
+              const sy = pos.wy + (((sk >>> 8) & 0xff) / 255 - 0.5) * (TILE_H * 0.95);
+              const kind = (sk >>> 16) & 7;
+              if (kind < 3) {
+                cctx.fillStyle = 'rgba(182, 168, 92, 0.34)'; // dry straw / golden tuft
+                cctx.fillRect(sx, sy, 2.2, 1.1);
+              } else if (kind < 5) {
+                cctx.fillStyle = 'rgba(46, 72, 30, 0.28)'; // dark moss tuft
+                cctx.fillRect(sx, sy, 2.6, 1.4);
+              } else if (kind === 5) {
+                cctx.fillStyle = 'rgba(196, 188, 162, 0.38)'; // minute pebble
+                cctx.beginPath();
+                cctx.arc(sx, sy, 0.95, 0, Math.PI * 2);
+                cctx.fill();
+              } else if (kind === 6) {
+                cctx.fillStyle = 'rgba(242, 232, 182, 0.42)'; // tiny daisy/clover fleck
+                cctx.beginPath();
+                cctx.arc(sx, sy, 0.9, 0, Math.PI * 2);
+                cctx.fill();
+              } else {
+                cctx.fillStyle = 'rgba(104, 84, 56, 0.30)'; // loam speck
+                cctx.fillRect(sx, sy, 2.4, 1.3);
+              }
+            }
+          }
         }
         const eL = x > 0 ? map.elevation[map.idx(x - 1, y)] : elev;
         const eR = x < map.width - 1 ? map.elevation[map.idx(x + 1, y)] : elev;

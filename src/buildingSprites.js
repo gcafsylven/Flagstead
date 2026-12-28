@@ -145,25 +145,28 @@ function drawSoftSmoke(ctx, cx, cy, time) {
 
 function drawBuildingYardAndShadow(ctx, type, cfg, drawW, drawH, ox, oy, shadowAlpha = 1.0) {
   const yardCx = ox + drawW * 0.50;
-  const yardH = drawW * 0.55;
-  const yardCy = oy + drawH - yardH * (type === 'headquarters' ? 0.52 : 0.46);
+  const isMine = type.endsWith('_mine');
+  const isHQ = type === 'headquarters';
+  const yardW = drawW * (isHQ ? 1.62 : isMine ? 1.28 : 1.66);
+  const yardH = drawW * (isHQ ? 0.80 : isMine ? 0.64 : 0.82);
+  const yardCy = oy + drawH - yardH * (isHQ ? 0.38 : 0.32);
 
-  // 1a. Per-building PNG ground-contact dirt skirt hugging walls & doorstep
+  // 1a. Wide organic packed-earth, pebble & mossy-edge yard apron to blend buildings smoothly into grass
+  const yardKey = isHQ || cfg.yard === 'large' ? 'yard_large' : cfg.yard === 'medium' ? 'yard_medium' : 'yard_small';
+  const yardAlpha = isMine ? 0.78 : type === 'well' ? 0.84 : 0.98;
+  drawGroundDecal(ctx, yardKey, yardCx, yardCy, yardW, yardH, yardAlpha);
+
+  // 1b. Per-building PNG ground-contact dirt skirt hugging walls & doorstep
   const dirtEntry = cfg.dirt && cfg.dirtBox ? imageCache.get(`${cfg.dirt}?${ASSET_QUERY}`) : null;
   if (dirtEntry && dirtEntry.loaded && dirtEntry.img.naturalWidth) {
     const db = cfg.dirtBox;
     ctx.save();
-    ctx.globalAlpha *= 0.94;
+    ctx.globalAlpha *= 0.92;
     ctx.drawImage(dirtEntry.img, db.x * drawW, db.y * drawW, db.w * drawW, db.h * drawW);
     ctx.restore();
-  } else {
-    const yardKey = cfg.yard === 'large' ? 'yard_large' : cfg.yard === 'medium' ? 'yard_medium' : 'yard_small';
-    const yardW = drawW * (type === 'headquarters' ? 1.08 : type.endsWith('_mine') ? 0.92 : 1.18);
-    const yardAlpha = type.endsWith('_mine') ? 0.55 : type === 'well' ? 0.68 : 0.88;
-    drawGroundDecal(ctx, yardKey, yardCx, yardCy, yardW, yardH, yardAlpha);
   }
 
-  // 1b. Pre-baked Forest-Moss PNG cast shadow + contact occlusion
+  // 1c. Pre-baked Forest-Moss PNG cast shadow + contact occlusion
   if (cfg.shadow && cfg.shadowBox) {
     const shEntry = imageCache.get(`${cfg.shadow}?${ASSET_QUERY}`);
     if (shEntry && shEntry.loaded && shEntry.img.naturalWidth) {
@@ -175,7 +178,7 @@ function drawBuildingYardAndShadow(ctx, type, cfg, drawW, drawH, ox, oy, shadowA
       return;
     }
   }
-  drawShadowSprite(ctx, 'ground', yardCx, yardCy, drawW * 0.42, drawW * 0.21, shadowAlpha);
+  drawShadowSprite(ctx, 'ground', yardCx, yardCy, drawW * 0.44, drawW * 0.22, shadowAlpha);
 }
 
 function drawAnimParticles(ctx, particles, ox, oy, drawW, drawH, time, alpha = 1) {

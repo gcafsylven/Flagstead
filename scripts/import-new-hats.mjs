@@ -14,15 +14,15 @@ const OUT_DIR = path.join(ROOT, 'assets/humans/hats');
 const VERIFY_PATH = '/Users/christoffer.sylven/.gemini/antigravity/brain/c788326b-bdf4-4d2e-bca1-39189380af67/scratch/hats_verify.png';
 
 const HATS = [
-  { key: 'builder',  row: 0, col: 0, tunic: '#c27b2b', width: 9.4,  anchorX: 0.50, anchorY: 0.76 },
-  { key: 'woodsman', row: 0, col: 1, tunic: '#559e38', width: 10.6, anchorX: 0.50, anchorY: 0.74 },
-  { key: 'miner',    row: 0, col: 2, tunic: '#4c5561', width: 9.8,  anchorX: 0.48, anchorY: 0.72 },
-  { key: 'straw',    row: 1, col: 0, tunic: '#c98c30', width: 12.2, anchorX: 0.50, anchorY: 0.68 },
-  { key: 'baker',    row: 1, col: 1, tunic: '#dfd7c5', width: 8.8,  anchorX: 0.50, anchorY: 0.78 },
-  { key: 'smith',    row: 1, col: 2, tunic: '#873528', width: 9.2,  anchorX: 0.48, anchorY: 0.72 },
-  { key: 'fisher',   row: 2, col: 0, tunic: '#297ca3', width: 10.6, anchorX: 0.50, anchorY: 0.62 },
-  { key: 'scholar',  row: 2, col: 1, tunic: '#7a3fa8', width: 10.2, anchorX: 0.50, anchorY: 0.66 },
-  { key: 'kerchief', row: 2, col: 2, tunic: '#c95a49', width: 9.6,  anchorX: 0.46, anchorY: 0.54 },
+  { key: 'builder',  row: 0, col: 0, tunic: '#c27b2b', width: 5.7, anchorX: 0.50, anchorY: 0.72 },
+  { key: 'woodsman', row: 0, col: 1, tunic: '#559e38', width: 6.2, anchorX: 0.50, anchorY: 0.72 },
+  { key: 'miner',    row: 0, col: 2, tunic: '#4c5561', width: 5.8, anchorX: 0.48, anchorY: 0.68 },
+  { key: 'straw',    row: 1, col: 0, tunic: '#c98c30', width: 6.8, anchorX: 0.50, anchorY: 0.66 },
+  { key: 'baker',    row: 1, col: 1, tunic: '#dfd7c5', width: 5.3, anchorX: 0.50, anchorY: 0.74 },
+  { key: 'smith',    row: 1, col: 2, tunic: '#873528', width: 5.6, anchorX: 0.48, anchorY: 0.68 },
+  { key: 'fisher',   row: 2, col: 0, tunic: '#297ca3', width: 6.0, anchorX: 0.50, anchorY: 0.62 },
+  { key: 'scholar',  row: 2, col: 1, tunic: '#7a3fa8', width: 5.8, anchorX: 0.50, anchorY: 0.68 },
+  { key: 'kerchief', row: 2, col: 2, tunic: '#c95a49', width: 5.7, anchorX: 0.46, anchorY: 0.56 },
 ];
 
 // --- Pure-Node PNG Helpers ---

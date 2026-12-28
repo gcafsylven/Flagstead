@@ -4,35 +4,35 @@
   "terrain": {
     "grass": {
       "base": "assets/terrain/grass.png",
-      "tileScale": 0.36
+      "tileScale": 0.48
     },
     "meadow": {
       "base": "assets/terrain/meadow_tex.png",
-      "tileScale": 0.38
+      "tileScale": 0.48
     },
     "highland": {
       "base": "assets/terrain/highland_tex.png",
-      "tileScale": 0.38
+      "tileScale": 0.48
     },
     "dryland": {
       "base": "assets/terrain/dryland_tex.png",
-      "tileScale": 0.40
+      "tileScale": 0.50
     },
     "swamp": {
       "base": "assets/terrain/swamp_tex.png",
-      "tileScale": 0.40
+      "tileScale": 0.50
     },
     "sand": {
       "base": "assets/terrain/sand_tex.png",
-      "tileScale": 0.44
+      "tileScale": 0.52
     },
     "rock": {
       "base": "assets/terrain/rock_tex.png",
-      "tileScale": 0.42
+      "tileScale": 0.50
     },
     "snow": {
       "base": "assets/terrain/snow_tex.png",
-      "tileScale": 0.44
+      "tileScale": 0.52
     }
   },
   "ground": {
@@ -844,56 +844,56 @@
     "straw": {
       "base": "assets/humans/hats/hat_straw.png",
       "anchorX": 0.5,
-      "anchorY": 0.68,
-      "width": 12.2
+      "anchorY": 0.66,
+      "width": 6.8
     },
     "builder": {
       "base": "assets/humans/hats/hat_builder.png",
       "anchorX": 0.5,
-      "anchorY": 0.76,
-      "width": 9.4
+      "anchorY": 0.72,
+      "width": 5.7
     },
     "woodsman": {
       "base": "assets/humans/hats/hat_woodsman.png",
       "anchorX": 0.5,
-      "anchorY": 0.74,
-      "width": 10.6
+      "anchorY": 0.72,
+      "width": 6.2
     },
     "miner": {
       "base": "assets/humans/hats/hat_miner.png",
       "anchorX": 0.48,
-      "anchorY": 0.72,
-      "width": 9.8
+      "anchorY": 0.68,
+      "width": 5.8
     },
     "baker": {
       "base": "assets/humans/hats/hat_baker.png",
       "anchorX": 0.5,
-      "anchorY": 0.78,
-      "width": 8.8
+      "anchorY": 0.74,
+      "width": 5.3
     },
     "smith": {
       "base": "assets/humans/hats/hat_smith.png",
       "anchorX": 0.48,
-      "anchorY": 0.72,
-      "width": 9.2
+      "anchorY": 0.68,
+      "width": 5.6
     },
     "fisher": {
       "base": "assets/humans/hats/hat_fisher.png",
       "anchorX": 0.5,
       "anchorY": 0.62,
-      "width": 10.6
+      "width": 6.0
     },
     "scholar": {
       "base": "assets/humans/hats/hat_scholar.png",
       "anchorX": 0.5,
-      "anchorY": 0.66,
-      "width": 10.2
+      "anchorY": 0.68,
+      "width": 5.8
     },
     "kerchief": {
       "base": "assets/humans/hats/hat_kerchief.png",
       "anchorX": 0.46,
-      "anchorY": 0.54,
-      "width": 9.6
+      "anchorY": 0.56,
+      "width": 5.7
     }
   }
 }

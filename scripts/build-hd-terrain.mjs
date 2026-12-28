@@ -148,17 +148,36 @@ function makeGrassLike(seed, opts) {
     const v = y / SZ;
     for (let x = 0; x < SZ; x++) {
       const u = x / SZ;
-      const macro = fbm(u, v, 4, 4, seed);
-      const mid = fbm(u, v, 12, 3, seed + 17);
-      const micro = fbm(u, v, 32, 2, seed + 41);
-      const loam = Math.max(0, 0.42 - macro) * 1.9;
-      let r = lerp(opts.dark[0], opts.lit[0], macro * 0.55 + mid * 0.30 + micro * 0.15);
-      let g = lerp(opts.dark[1], opts.lit[1], macro * 0.55 + mid * 0.30 + micro * 0.15);
-      let b = lerp(opts.dark[2], opts.lit[2], macro * 0.55 + mid * 0.30 + micro * 0.15);
+      // Domain-warped organic fBm so meadows look painted rather than mathematically gridded
+      const warpX = (fbm(u, v, 3, 2, seed + 131) - 0.5) * 0.08;
+      const warpY = (fbm(u, v, 3, 2, seed + 173) - 0.5) * 0.08;
+      const macro = fbm(u + warpX, v + warpY, 3, 4, seed);
+      const mid = fbm(u + warpY * 0.5, v - warpX * 0.5, 9, 3, seed + 17);
+      const micro = fbm(u, v, 24, 2, seed + 41);
+      const dryMask = Math.max(0, fbm(u - warpX, v + warpY, 4, 3, seed + 229) - 0.56) * 2.1;
+      const loam = Math.max(0, 0.45 - macro) * 1.95 + Math.max(0, 0.36 - mid) * 0.85;
+      const moss = Math.max(0, macro - 0.58) * 1.6;
+      const mix = Math.min(1, Math.max(0, macro * 0.50 + mid * 0.34 + micro * 0.16));
+      let r = lerp(opts.dark[0], opts.lit[0], mix);
+      let g = lerp(opts.dark[1], opts.lit[1], mix);
+      let b = lerp(opts.dark[2], opts.lit[2], mix);
+      if (dryMask > 0 && opts.dry) {
+        const d = Math.min(0.62, dryMask);
+        r = lerp(r, opts.dry[0], d);
+        g = lerp(g, opts.dry[1], d);
+        b = lerp(b, opts.dry[2], d);
+      }
+      if (moss > 0 && opts.moss) {
+        const m = Math.min(0.45, moss);
+        r = lerp(r, opts.moss[0], m);
+        g = lerp(g, opts.moss[1], m);
+        b = lerp(b, opts.moss[2], m);
+      }
       if (loam > 0) {
-        r = lerp(r, opts.soil[0], loam * opts.soilAmt);
-        g = lerp(g, opts.soil[1], loam * opts.soilAmt);
-        b = lerp(b, opts.soil[2], loam * opts.soilAmt);
+        const l = Math.min(0.72, loam * opts.soilAmt);
+        r = lerp(r, opts.soil[0], l);
+        g = lerp(g, opts.soil[1], l);
+        b = lerp(b, opts.soil[2], l);
       }
       const i = (y * SZ + x) * 4;
       rgba[i] = clamp255(r);
@@ -168,28 +187,46 @@ function makeGrassLike(seed, opts) {
     }
   }
   const rng = seededRng(seed + 999);
-  // Layered directional painted grass tufts & blades
+  // Broad soft painterly dabs (breaks up flatness without sharp pixel noise)
+  for (let k = 0; k < (opts.dabs || 650); k++) {
+    const cx = rng() * SZ, cy = rng() * SZ;
+    const rx = 5 + rng() * 14, ry = 3 + rng() * 7;
+    const tone = rng();
+    const col = tone < 0.35 ? opts.dark : tone < 0.68 ? opts.lit : (opts.dry || opts.soil);
+    stampPebble(rgba, cx, cy, rx, ry, col[0], col[1], col[2], 0.08 + rng() * 0.09);
+  }
+  // Clustered directional painted grass tufts & dried golden wisps
   for (let k = 0; k < opts.blades; k++) {
     const bx = rng() * SZ;
     const by = rng() * SZ;
-    const tuftN = 1 + Math.floor(rng() * 3);
-    const bright = rng() < 0.48;
-    const col = bright ? opts.bladeLit : opts.bladeDark;
+    const tuftN = 2 + Math.floor(rng() * 3);
+    const kind = rng();
+    const col = kind < 0.36 ? opts.bladeDark : kind < 0.78 ? opts.bladeLit : (opts.dry || opts.bladeLit);
     for (let t = 0; t < tuftN; t++) {
-      const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.15;
-      const len = 3.2 + rng() * opts.bladeLen;
-      stampBlade(rgba, bx + (rng() - 0.5) * 4, by + (rng() - 0.5) * 2, len, ang, 0.8 + rng() * 0.4, col[0], col[1], col[2], 0.24 + rng() * 0.26);
+      const ang = -Math.PI * 0.5 + (rng() - 0.5) * 1.45;
+      const len = 3.0 + rng() * opts.bladeLen;
+      stampBlade(rgba, bx + (rng() - 0.5) * 5, by + (rng() - 0.5) * 2.5, len, ang, 0.75 + rng() * 0.45, col[0], col[1], col[2], 0.16 + rng() * 0.22);
     }
   }
-  // Tiny subtle wildflower/clover/pebble accents
-  for (let k = 0; k < (opts.pebbles || 0); k++) {
-    stampPebble(rgba, rng() * SZ, rng() * SZ, 1.3 + rng() * 2.1, 0.9 + rng() * 1.4, opts.soil[0] + 22, opts.soil[1] + 20, opts.soil[2] + 18, 0.28 + rng() * 0.22);
+  // Small clover / dark moss cushions
+  for (let k = 0; k < (opts.clovers || 160); k++) {
+    const cx = rng() * SZ, cy = rng() * SZ;
+    const col = opts.moss || opts.dark;
+    for (let c = 0; c < 3; c++) {
+      stampPebble(rgba, cx + (rng() - 0.5) * 4, cy + (rng() - 0.5) * 2.6, 1.4 + rng() * 1.5, 1.0 + rng() * 1.1, col[0] + 6, col[1] + 12, col[2], 0.22 + rng() * 0.14);
+    }
   }
+  // Subtle weathered limestone pebbles & soil grit imperfections
+  for (let k = 0; k < (opts.pebbles || 0); k++) {
+    const warm = rng() * 26;
+    stampPebble(rgba, rng() * SZ, rng() * SZ, 1.2 + rng() * 2.2, 0.8 + rng() * 1.4, opts.soil[0] + 24 + warm, opts.soil[1] + 20 + warm * 0.8, opts.soil[2] + 14 + warm * 0.6, 0.26 + rng() * 0.20);
+  }
+  // Delicate muted daisies / buttercups
   for (let k = 0; k < (opts.blooms || 0); k++) {
     const fx = rng() * SZ, fy = rng() * SZ;
-    const isWhite = rng() < 0.65;
-    const cr = isWhite ? 248 : 244, cg = isWhite ? 242 : 210, cb = isWhite ? 210 : 88;
-    stampPebble(rgba, fx, fy, 1.3, 1.1, cr, cg, cb, 0.52);
+    const isWhite = rng() < 0.68;
+    const cr = isWhite ? 236 : 228, cg = isWhite ? 228 : 194, cb = isWhite ? 188 : 92;
+    stampPebble(rgba, fx, fy, 1.25, 1.05, cr, cg, cb, 0.44);
   }
   return { width: SZ, height: SZ, rgba };
 }
@@ -286,37 +323,42 @@ function makeSnow(seed) {
   return { width: SZ, height: SZ, rgba };
 }
 
-// Generate all 8 HD seamless textures
+// Generate all 8 HD seamless storybook-medieval textures harmonized with timber & stone buildings
 const textures = {
   grass: makeGrassLike(101, {
-    dark: [74, 114, 42], lit: [122, 162, 62],
-    soil: [112, 92, 56], soilAmt: 0.34,
-    bladeDark: [62, 98, 34], bladeLit: [142, 182, 72],
-    blades: 6800, bladeLen: 5.5, pebbles: 70, blooms: 28,
+    dark: [82, 108, 52], lit: [122, 142, 72],
+    dry: [148, 134, 78], moss: [64, 92, 42],
+    soil: [118, 96, 62], soilAmt: 0.44,
+    bladeDark: [66, 90, 42], bladeLit: [138, 158, 82],
+    blades: 6200, bladeLen: 5.8, dabs: 760, clovers: 190, pebbles: 140, blooms: 34,
   }),
   meadow_tex: makeGrassLike(202, {
-    dark: [86, 134, 48], lit: [142, 186, 70],
-    soil: [116, 102, 58], soilAmt: 0.22,
-    bladeDark: [72, 118, 40], bladeLit: [164, 208, 86],
-    blades: 7600, bladeLen: 6.2, pebbles: 35, blooms: 120,
+    dark: [94, 122, 56], lit: [142, 162, 78],
+    dry: [164, 150, 84], moss: [72, 104, 46],
+    soil: [124, 104, 66], soilAmt: 0.30,
+    bladeDark: [78, 106, 46], bladeLit: [158, 180, 92],
+    blades: 6800, bladeLen: 6.4, dabs: 720, clovers: 220, pebbles: 80, blooms: 145,
   }),
   highland_tex: makeGrassLike(303, {
-    dark: [62, 96, 46], lit: [104, 134, 62],
-    soil: [96, 84, 58], soilAmt: 0.42,
-    bladeDark: [48, 80, 38], bladeLit: [126, 152, 74],
-    blades: 5800, bladeLen: 4.8, pebbles: 140, blooms: 18,
+    dark: [68, 92, 50], lit: [108, 124, 68],
+    dry: [136, 120, 74], moss: [52, 76, 42],
+    soil: [104, 88, 62], soilAmt: 0.52,
+    bladeDark: [54, 76, 40], bladeLit: [124, 140, 78],
+    blades: 5400, bladeLen: 5.0, dabs: 680, clovers: 150, pebbles: 210, blooms: 20,
   }),
   dryland_tex: makeGrassLike(404, {
-    dark: [134, 114, 62], lit: [186, 160, 92],
-    soil: [144, 108, 62], soilAmt: 0.62,
-    bladeDark: [116, 106, 52], bladeLit: [198, 178, 98],
-    blades: 3200, bladeLen: 4.6, pebbles: 240, blooms: 12,
+    dark: [132, 112, 68], lit: [176, 152, 96],
+    dry: [188, 164, 104], moss: [106, 102, 56],
+    soil: [140, 108, 68], soilAmt: 0.66,
+    bladeDark: [112, 98, 54], bladeLit: [190, 170, 104],
+    blades: 3000, bladeLen: 4.8, dabs: 640, clovers: 40, pebbles: 290, blooms: 10,
   }),
   swamp_tex: makeGrassLike(505, {
-    dark: [48, 72, 46], lit: [84, 110, 62],
-    soil: [68, 56, 38], soilAmt: 0.68,
-    bladeDark: [36, 58, 34], bladeLit: [106, 128, 68],
-    blades: 4600, bladeLen: 6.0, pebbles: 95, blooms: 0,
+    dark: [50, 72, 46], lit: [84, 102, 62],
+    dry: [102, 94, 54], moss: [38, 60, 36],
+    soil: [72, 58, 40], soilAmt: 0.72,
+    bladeDark: [38, 58, 34], bladeLit: [102, 120, 68],
+    blades: 4400, bladeLen: 6.2, dabs: 620, clovers: 140, pebbles: 110, blooms: 0,
   }),
   sand_tex: makeSand(606),
   rock_tex: makeRock(707),
