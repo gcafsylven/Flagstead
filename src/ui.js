@@ -40,6 +40,7 @@ export class UIController {
       buildTooltip: document.getElementById('build-tooltip'),
       questChecklist: document.getElementById('quest-checklist'),
       eventLog: document.getElementById('event-log'),
+      toastContainer: document.getElementById('toast-container'),
       advisorBody: document.getElementById('advisor-body'),
       territoryBadge: document.getElementById('territory-badge'),
       modalOverlay: document.getElementById('modal-overlay'),
@@ -177,7 +178,7 @@ export class UIController {
       { label: 'Coal', val: goods[GOODS.COAL], icon: GOODS.COAL },
       { label: 'Iron', val: (goods[GOODS.IRON] || 0) + (goods[GOODS.IRON_ORE] || 0), icon: GOODS.IRON },
       { label: 'Coins', val: goods[GOODS.GOLD], icon: GOODS.GOLD },
-      { label: 'Settlers', val: pop.reserveTotal, icon: 'settler' },
+      { label: 'Villagers', val: pop.reserveTotal, icon: 'settler' },
       { label: 'Soldiers', val: mil.totalSoldiers, icon: 'soldier' },
     ];
 
@@ -241,6 +242,23 @@ export class UIController {
         if (n && n.x !== null) this.app.panToGrid(n.x, n.y);
       });
     });
+
+    this.renderToasts();
+  }
+
+  renderToasts() {
+    if (!this.els.toastContainer) return;
+    const { state } = this.app;
+    const recent = state.notifications
+      .filter((n) => (state.time - n.time) < 4.5)
+      .slice(0, 3);
+    const html = recent
+      .map((n) => `<div class="toast-item ${n.type || 'info'}">${n.text}</div>`)
+      .join('');
+    if (this._lastToastHTML !== html) {
+      this._lastToastHTML = html;
+      this.els.toastContainer.innerHTML = html;
+    }
   }
 
   openContextPopup(screenX, screenY) {

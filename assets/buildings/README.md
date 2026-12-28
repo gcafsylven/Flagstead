@@ -1,4 +1,4 @@
-# Settlers II v2 — Building PNG Artwork
+# Flagstead v2 — Building PNG Artwork
 
 Artwork is kept completely separate from game code:
 

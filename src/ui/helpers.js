@@ -1,4 +1,4 @@
-// Shared small HTML helpers for Settlers II UI popups & modals.
+// Shared small HTML helpers for Flagstead UI popups & modals.
 import { GOODS } from '../constants.js';
 import { getResourceIconHTML } from '../icons.js';
 

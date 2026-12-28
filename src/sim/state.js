@@ -40,7 +40,7 @@ export function createGameState(scenario) {
     visionDirty: true,
     soundEvents: [],
     revealAllMap: false,
-    // Player-controllable Settlers II Economy, Transport & Military Policies!
+    // Player-controllable Flagstead Economy, Transport & Military Policies!
     policies: createDefaultPolicies(),
   };
 
@@ -231,7 +231,7 @@ export function placeInitialHQ(state, x, y, faction) {
     paused: false,
     altOutputIndex: 0,
     soldiers,
-    adults: { male: 14, female: 14 },
+    adults: { male: 17, female: 16 },
     goldAllowed: false,
     goldOrdered: 0,
     depleted: false,

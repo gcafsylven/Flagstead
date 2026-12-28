@@ -13,7 +13,7 @@ import {
   getMineRichnessLevel,
   gridToWorld,
 } from './constants.js';
-import { isTree, isWaterTerrain } from './mapGen.js';
+import { hasMatchingMineSign, isTree, isWaterTerrain } from './mapGen.js';
 import { getBuildingDoorOffset, drawPngBuildingGhost } from './buildingSprites.js';
 import {
   drawBuilding,
@@ -203,7 +203,9 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
         const i = map.idx(x, y);
         if (map.owner[i] !== FACTION.PLAYER || isWaterTerrain(map.terrain[i])) continue;
         const site = map.siteCache[i];
-        const ok = pdef.size === SITE_TYPE.MINE ? site === SITE_TYPE.MINE : site >= pdef.size && site <= SITE_TYPE.LARGE;
+        const ok = pdef.size === SITE_TYPE.MINE
+          ? site === SITE_TYPE.MINE && hasMatchingMineSign(map, i, uiState.placeType)
+          : site >= pdef.size && site <= SITE_TYPE.LARGE;
         const pos = gridToWorld(x, y, map.elevation[i]);
         ctx.drawImage(ok ? gOk : gNo, pos.wx - gw / 2, pos.wy - gh / 2, gw, gh);
       }
@@ -400,7 +402,9 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
     const hi = map.idx(hv.x, hv.y);
     const pdef = BUILDING_DEFS[uiState.placeType];
     const s = map.siteCache[hi];
-    const ok = pdef.size === SITE_TYPE.MINE ? s === SITE_TYPE.MINE : s >= pdef.size && s <= SITE_TYPE.LARGE;
+    const ok = pdef.size === SITE_TYPE.MINE
+      ? s === SITE_TYPE.MINE && hasMatchingMineSign(map, hi, uiState.placeType)
+      : s >= pdef.size && s <= SITE_TYPE.LARGE;
     if (map.owner[hi] === FACTION.PLAYER) {
       const pos = gridToWorld(hv.x, hv.y, map.elevation[hi]);
       ctx.save();

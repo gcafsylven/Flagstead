@@ -159,6 +159,66 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
     }
   };
 
+  // -----------------------------------------------------------------------
+  // PATH S: Multi-Frame Articulated Armored Knight Strips (Soldier)
+  // -----------------------------------------------------------------------
+  if (key === 'soldier') {
+    const soldierHex = s.faction === 1 ? '#cc3030' : '#2b70d6';
+    const mode = s.state === 'fighting' ? 'fight' : isMoving ? 'strip' : 'idle';
+    const sEntry = getCachedImage(`humans:soldier:${mode}`);
+    const sTunic = getCachedImage(`humans:soldier:${mode}:tunic`);
+    if (sEntry && sEntry.loaded && sEntry.img.naturalWidth) {
+      const sImg = getTintedHumanStrip(`soldier:${mode}`, sEntry.img, sTunic, soldierHex);
+      const fc = mode === 'fight' ? (def.fightFrames || 8) : mode === 'idle' ? (def.idleFrames || 6) : (def.frames || 8);
+      const cellW = sEntry.img.naturalWidth / fc;
+      const cellH = sEntry.img.naturalHeight;
+      const drawH = (def.height || 29) * 1.14 * charScale;
+      const drawW = (drawH * cellW) / cellH;
+      let frameIdx = 0;
+      if (mode === 'fight') {
+        // Sync sword lunge peak (frame 3) right with clash sparks!
+        const ap = typeof s.attackAnimPhase === 'number' ? s.attackAnimPhase : ((time * 1.45 + s.id * 0.3) % 1);
+        frameIdx = Math.min(fc - 1, Math.floor(((ap + 0.38) % 1) * fc));
+      } else if (mode === 'strip') {
+        const stridePx = def.stridePx || 19;
+        const dist = (s.walkDist || 0) + (s.id % 4) * (stridePx * 0.25);
+        frameIdx = Math.floor(((dist / stridePx) * fc) % fc + fc) % fc;
+      } else {
+        frameIdx = Math.floor(((time * 3.0 + (s.id || 0) * 1.1) % fc + fc) % fc);
+      }
+      const dx = -drawW * (def.anchorX ?? 0.5);
+      const dy = -drawH * (def.anchorY ?? 0.922);
+
+      drawRivalRing();
+      ctx.save();
+      ctx.scale(flipX, 1);
+      ctx.drawImage(sImg, frameIdx * cellW, 0, cellW, cellH, dx, dy, drawW, drawH);
+
+      // Subtle sculpted rank plume crest atop helmet for promoted soldiers (ranks 1..4)!
+      if ((s.rank || 0) >= 1) {
+        const plumeCol = s.rank >= 4 ? '#ff5c4a' : s.rank === 3 ? '#ffd84d' : s.rank === 2 ? '#e5b340' : '#d5dce3';
+        const px = 0.2 * charScale;
+        const py = dy + drawH * 0.10;
+        const sway = Math.sin(time * 5.2 + s.id) * 1.2 * charScale;
+        ctx.fillStyle = plumeCol;
+        ctx.beginPath();
+        ctx.moveTo(px - 1.2, py + 1.5);
+        ctx.quadraticCurveTo(px - 3.5 + sway, py - 4.2, px - 6.8 + sway, py - 1.2);
+        ctx.quadraticCurveTo(px - 3.2, py + 0.5, px - 1.2, py + 1.5);
+        ctx.fill();
+      }
+      if (s.hitFlash > 0) {
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = '#ff3b30';
+        ctx.beginPath();
+        ctx.ellipse(0, dy + drawH * 0.50, drawW * 0.28, drawH * 0.36, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      return true;
+    }
+  }
+
   // A1: Dedicated Multi-Frame Working Strip (Chopping / Mining / Hammering!)
   if (isWorking) {
     const workKind = s.workSub === 'chop'

@@ -13,7 +13,7 @@ import {
 import { isWaterTerrain } from '../mapGen.js';
 import { drawNatureSprite, getTerrainImage, getTerrainPattern, onWorldSpritesUpdated } from '../worldSprites.js';
 
-// Base RGB colors for each biome terrain type (rich natural Settlers II palette)
+// Base RGB colors for each biome terrain type (rich natural Flagstead palette)
 export const TERRAIN_RGB = {
   [TERRAIN.WATER]:      [44, 126, 184],
   [TERRAIN.DEEP_WATER]: [22, 72, 132],
@@ -33,7 +33,7 @@ let terrainStamps = null;
 
 function makeSoftStamp(rgb, coreAlpha, midStop = 0.45, midAlpha = null, grain = 0, texImg = null, texScale = 0.5) {
   if (typeof document === 'undefined') return null;
-  const sz = texImg ? 128 : 64;
+  const sz = texImg ? 256 : 64;
   const c = document.createElement('canvas');
   c.width = sz;
   c.height = sz;
@@ -112,19 +112,24 @@ function makeGaussianStamp(rgb, coreAlpha) {
 
 function getTerrainStamps() {
   if (terrainStamps) return terrainStamps;
+  const meadowImg = getTerrainImage('meadow');
+  const highlandImg = getTerrainImage('highland');
+  const swampImg = getTerrainImage('swamp');
+  const drylandImg = getTerrainImage('dryland');
   const sandImg = getTerrainImage('sand');
   const rockImg = getTerrainImage('rock');
+  const snowImg = getTerrainImage('snow');
   terrainStamps = {
-    [TERRAIN.MEADOW]:     makeSoftStamp([122, 168, 64],  0.15, 0.45, 0.08),
-    [TERRAIN.HIGHLAND]:   makeSoftStamp([58, 94, 46],   0.22, 0.48, 0.12),
-    [TERRAIN.SWAMP]:      makeSoftStamp([56, 86, 58],   0.56, 0.50, 0.32, 0.08),
-    [TERRAIN.DRYLAND]:    makeSoftStamp([168, 148, 84], 0.58, 0.48, 0.34, 0.06, sandImg, 0.48),
-    [TERRAIN.DESERT]:     makeSoftStamp([218, 184, 112],0.94, 0.54, 0.68, 0.10, sandImg, 0.50),
-    [TERRAIN.SAND]:       makeSoftStamp([214, 192, 134],0.92, 0.52, 0.62, 0.08, sandImg, 0.46),
-    [TERRAIN.MOUNTAIN]:   makeSoftStamp([124, 118, 110],0.96, 0.56, 0.72, 0.14, rockImg, 0.48),
-    [TERRAIN.SNOW]:       makeSoftStamp([234, 240, 246],0.96, 0.54, 0.72, 0.05),
-    [TERRAIN.WATER]:      makeSoftStamp([42, 126, 182], 0.98, 0.58, 0.78),
-    [TERRAIN.DEEP_WATER]: makeSoftStamp([20, 72, 132],  1.00, 0.62, 0.85),
+    [TERRAIN.MEADOW]:     makeSoftStamp([124, 174, 62],  0.72, 0.50, 0.42, 0, meadowImg, 0.42),
+    [TERRAIN.HIGHLAND]:   makeSoftStamp([68, 106, 52],   0.74, 0.50, 0.44, 0, highlandImg, 0.42),
+    [TERRAIN.SWAMP]:      makeSoftStamp([56, 86, 56],    0.84, 0.52, 0.52, 0.04, swampImg, 0.44),
+    [TERRAIN.DRYLAND]:    makeSoftStamp([168, 142, 82],  0.86, 0.52, 0.54, 0.04, drylandImg, 0.44),
+    [TERRAIN.DESERT]:     makeSoftStamp([218, 184, 112], 0.96, 0.56, 0.72, 0.06, sandImg, 0.46),
+    [TERRAIN.SAND]:       makeSoftStamp([214, 192, 134], 0.94, 0.54, 0.66, 0.05, sandImg, 0.44),
+    [TERRAIN.MOUNTAIN]:   makeSoftStamp([124, 118, 110], 0.98, 0.58, 0.76, 0.08, rockImg, 0.44),
+    [TERRAIN.SNOW]:       makeSoftStamp([234, 242, 248], 0.98, 0.56, 0.76, 0.02, snowImg, 0.46),
+    [TERRAIN.WATER]:      makeSoftStamp([42, 126, 182],  0.98, 0.58, 0.78),
+    [TERRAIN.DEEP_WATER]: makeSoftStamp([20, 72, 132],   1.00, 0.62, 0.85),
     sunLight:             makeGaussianStamp([255, 248, 192], 0.34),
     hillShadow:           makeGaussianStamp([12, 30, 12],    0.48),
     crestGlow:            makeGaussianStamp([255, 252, 210], 0.16),

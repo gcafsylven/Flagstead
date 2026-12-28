@@ -1,6 +1,7 @@
 // Bottom build bar: Small / Medium / Large (+ Mines) buttons -> building picker -> dot overlay placement.
-import { BUILDABLE_BY_SITE, BUILDING_DEFS, FACTION, GOODS, SITE_TYPE } from './constants.js';
+import { BUILDABLE_BY_SITE, BUILDING_DEFS, FACTION, GOODS, MINERAL_INFO, OBJECT_TYPE, SITE_TYPE, TERRAIN } from './constants.js';
 import { getResourceIconHTML } from './icons.js';
+import { MINE_MINERAL_MAP, hasMatchingMineSign } from './mapGen.js';
 import { placeBuilding, pushNotification } from './simulation.js';
 import { getBuildingThumbnailUrl } from './sprites.js';
 import { onBuildingSpritesUpdated } from './buildingSprites.js';
@@ -12,8 +13,12 @@ const BUTTONS = [
   { size: SITE_TYPE.MINE, label: 'Mines', icon: '⛏', cls: 'tab-mine' },
 ];
 
-export function isSiteValidFor(def, site) {
-  if (def.size === SITE_TYPE.MINE) return site === SITE_TYPE.MINE;
+export function isSiteValidFor(def, site, map = null, idx = -1) {
+  if (def.size === SITE_TYPE.MINE) {
+    if (site !== SITE_TYPE.MINE) return false;
+    if (map && idx >= 0) return hasMatchingMineSign(map, idx, def.id);
+    return true;
+  }
   return site >= def.size && site <= SITE_TYPE.LARGE;
 }
 
@@ -90,12 +95,35 @@ export class BuildBar {
   }
 
   setPlacing(typeId) {
+    if (this._warnTimer) {
+      clearTimeout(this._warnTimer);
+      this._warnTimer = null;
+    }
+    this.banner.classList.remove('warning-flash');
     if (!typeId) {
       this.banner.classList.add('hidden');
       return;
     }
-    this.banner.innerHTML = `Placing <strong>${BUILDING_DEFS[typeId].name}</strong> — click a <span class="dot-g">green</span> spot. Right-click or <kbd>Esc</kbd> to cancel.`;
+    const def = BUILDING_DEFS[typeId];
+    const hint = def.size === SITE_TYPE.MINE
+      ? ` — needs a matching Geologist sign on a <span class="dot-g">green</span> mountain spot.`
+      : ` — click a <span class="dot-g">green</span> spot.`;
+    this.banner.innerHTML = `Placing <strong>${def.name}</strong>${hint} Right-click or <kbd>Esc</kbd> to cancel.`;
     this.banner.classList.remove('hidden');
+  }
+
+  flashWarning(msg) {
+    if (this._warnTimer) clearTimeout(this._warnTimer);
+    this.banner.innerHTML = `⚠ <strong>${msg}</strong>`;
+    this.banner.classList.add('warning-flash');
+    this.banner.classList.remove('hidden');
+    if (this.app.ui?.renderToasts) this.app.ui.renderToasts();
+    this._warnTimer = setTimeout(() => {
+      this._warnTimer = null;
+      this.banner.classList.remove('warning-flash');
+      if (this.app.uiState.placeType) this.setPlacing(this.app.uiState.placeType);
+      else this.banner.classList.add('hidden');
+    }, 2800);
   }
 }
 
@@ -104,9 +132,28 @@ export function tryPlaceSelected(app, v) {
   const type = app.uiState.placeType;
   const def = BUILDING_DEFS[type];
   const { state } = app;
+  const { map } = state;
   if (!def) return false;
-  if (!isSiteValidFor(def, state.map.siteCache[v.idx])) {
-    pushNotification(state, 'Cannot build here — pick a green spot.', 'warning');
+  const site = map.siteCache[v.idx];
+  const onPlayerMountain = map.owner[v.idx] === FACTION.PLAYER && map.terrain[v.idx] === TERRAIN.MOUNTAIN;
+  if (def.size === SITE_TYPE.MINE && (site === SITE_TYPE.MINE || onPlayerMountain)) {
+    if (map.objectType[v.idx] !== OBJECT_TYPE.SIGN) {
+      const msg = 'Send out a Geologist from a nearby flag to prospect this mountain first!';
+      pushNotification(state, msg, 'warning');
+      app.buildBar.flashWarning(msg);
+      return false;
+    }
+    if (!hasMatchingMineSign(map, v.idx, type)) {
+      const mName = MINERAL_INFO[MINE_MINERAL_MAP[type]]?.name || 'ore';
+      const msg = `No matching ${mName} sign here — send out a Geologist to find ${mName} first!`;
+      pushNotification(state, msg, 'warning');
+      app.buildBar.flashWarning(msg);
+      return false;
+    }
+  } else if (!isSiteValidFor(def, site, map, v.idx)) {
+    const msg = 'Cannot build here — pick a green spot.';
+    pushNotification(state, msg, 'warning');
+    app.buildBar.flashWarning(msg);
     return false;
   }
   const res = placeBuilding(state, type, v.x, v.y, FACTION.PLAYER);

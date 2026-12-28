@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="Settlers II - Roads of Empire"
-DMG_NAME="Settlers-II-Roads-of-Empire.dmg"
+APP_NAME="Flagstead"
+DMG_NAME="Flagstead.dmg"
 BUILD_DIR="$ROOT_DIR/dist/dmg-stage"
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
 DMG_OUT="$ROOT_DIR/$DMG_NAME"
@@ -131,17 +131,17 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Settlers II - Roads of Empire</string>
+  <string>Flagstead</string>
   <key>CFBundleDisplayName</key>
-  <string>Settlers II - Roads of Empire</string>
+  <string>Flagstead</string>
   <key>CFBundleIdentifier</key>
-  <string>com.settlers2.roadsofempire</string>
+  <string>com.flagstead.game</string>
   <key>CFBundleVersion</key>
   <string>1.0.0</string>
   <key>CFBundleShortVersionString</key>
   <string>1.0.0</string>
   <key>CFBundleExecutable</key>
-  <string>SettlersII</string>
+  <string>Flagstead</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>
@@ -154,15 +154,15 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# 4. Write native macOS executable launcher script inside Contents/MacOS/SettlersII
-cat > "$APP_DIR/Contents/MacOS/SettlersII" <<LAUNCHER
+# 4. Write native macOS executable launcher script inside Contents/MacOS/Flagstead
+cat > "$APP_DIR/Contents/MacOS/Flagstead" <<LAUNCHER
 #!/usr/bin/env bash
 set -euo pipefail
 
 APP_CONTENTS="\$(cd "\$(dirname "\$0")/.." && pwd)"
 GAME_DIR="\$APP_CONTENTS/Resources/game"
 BUILD_STAMP="$BUILD_STAMP"
-STATE_DIR="\$HOME/Library/Application Support/SettlersIIRoadsOfEmpire"
+STATE_DIR="\$HOME/Library/Application Support/Flagstead"
 mkdir -p "\$STATE_DIR"
 PORT_FILE="\$STATE_DIR/server.port"
 PID_FILE="\$STATE_DIR/server.pid"
@@ -218,7 +218,7 @@ with socketserver.TCPServer(("127.0.0.1", port), NoCacheHandler) as httpd:
     echo "\$BUILD_STAMP" > "\$STAMP_FILE"
     echo "\$GAME_DIR" > "\$DIR_FILE"
   else
-    osascript -e 'display alert "Settlers II" message "Python 3 is required to run the local game server." as critical'
+    osascript -e 'display alert "Flagstead" message "Python 3 is required to run the local game server." as critical'
     exit 1
   fi
 
@@ -243,7 +243,7 @@ else
 fi
 LAUNCHER
 
-chmod +x "$APP_DIR/Contents/MacOS/SettlersII"
+chmod +x "$APP_DIR/Contents/MacOS/Flagstead"
 
 # 5. Add standard Applications shortcut inside DMG
 ln -s /Applications "$BUILD_DIR/Applications"

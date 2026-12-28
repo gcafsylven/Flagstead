@@ -72,8 +72,12 @@ export function updateCombatDuel(state, fighter, dt) {
   }
 
   fighter.attackCooldown -= dt;
+  const cdDur = fighter.attackCycleDur || 0.75;
+  fighter.attackAnimPhase = Math.max(0, Math.min(1, 1 - fighter.attackCooldown / cdDur));
   if (fighter.attackCooldown <= 0) {
-    fighter.attackCooldown = 0.65 + Math.random() * 0.25;
+    fighter.attackCycleDur = 0.68 + Math.random() * 0.24;
+    fighter.attackCooldown = fighter.attackCycleDur;
+    fighter.attackAnimPhase = 0;
     const fStats = SOLDIER_RANKS[fighter.rank];
     const oStats = SOLDIER_RANKS[opponent.rank];
 

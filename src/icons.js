@@ -1,4 +1,4 @@
-// Crisp v2 Diorama PNG icons for all 31 Settlers II resources + UI SVG emblems
+// Crisp v2 Diorama PNG icons for all 31 Flagstead resources + UI SVG emblems
 import { GOODS, GOOD_INFO } from './constants.js';
 import { ASSET_QUERY } from './version.js';
 

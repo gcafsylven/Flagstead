@@ -1,5 +1,5 @@
 import { getNeighbors, gridDist, OBJECT_TYPE } from './constants.js';
-import { isPassableLand, isTileUnderBuilding, isTree, isWaterTerrain } from './mapGen.js';
+import { doesRoadEdgeCutBuilding, isPassableLand, isTileUnderBuilding, isTree, isWaterTerrain } from './mapGen.js';
 
 // Min-heap priority queue for fast A* and Dijkstra
 class MinHeap {
@@ -103,6 +103,7 @@ export function findRoadPath(state, startX, startY, endX, endY, faction, maxStep
     for (const nb of nbs) {
       const ni = map.idx(nb.x, nb.y);
       if (state.roadEdgeSet.has(edgeKey(curr, ni))) continue;
+      if (doesRoadEdgeCutBuilding(state, cx, cy, nb.x, nb.y)) continue;
 
       if (ni !== endIdx) {
         if (!ROAD_RULES.anyOwner && map.owner[ni] !== faction) continue;

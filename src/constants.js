@@ -1,4 +1,4 @@
-// Core constants and game data for Settlers II: Roads of Empire
+// Core constants and game data for Flagstead
 
 export const TILE_W = 56;
 export const TILE_H = 30;
@@ -209,7 +209,7 @@ export const CHILD_TIMERS = {
   SCHOOL_TIME: 90.0,
 };
 
-// Build site categories (just like Settlers 2!)
+// Build site categories
 export const SITE_TYPE = {
   NONE: 0,
   FLAG: 1,
@@ -558,7 +558,7 @@ export const BUILDING_DEFS = {
     maxStudents: 4,
     maxStock: 6,
     action: 'school',
-    description: 'Educates children from Peasant Houses using food, graduating them into new Adult Settlers who move into your HQ.',
+    description: 'Educates children from Peasant Houses using food, graduating them into new Adult Villagers who move into your HQ.',
   },
   guardhouse: {
     id: 'guardhouse',

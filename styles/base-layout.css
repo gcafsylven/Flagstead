@@ -47,7 +47,7 @@ html, body {
   display: none !important;
 }
 
-/* Classic Settlers II Wood & Brass Panel */
+/* Classic Flagstead Wood & Brass Panel */
 .wood-panel {
   background: linear-gradient(180deg, #473221 0%, #2e1f14 100%);
   border: 2px solid var(--brass);
@@ -1151,3 +1151,99 @@ html, body {
 ::-webkit-scrollbar-thumb { background: rgba(201, 155, 68, 0.55); border-radius: 3px; }
 
 
+
+/* Full-screen warm storybook preload overlay (eliminates initial vector fallback flash) */
+#boot-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #3f3021 0%, #22170e 65%, #160e08 100%);
+  transition: opacity 0.25s ease;
+}
+#boot-loader.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-card {
+  padding: 28px 40px;
+  text-align: center;
+  min-width: 280px;
+  border-radius: 14px;
+}
+.boot-crest {
+  font-size: 38px;
+  margin-bottom: 6px;
+}
+.boot-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--brass-bright);
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.boot-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(240, 228, 200, 0.85);
+}
+.boot-bar {
+  margin: 16px auto 0;
+  width: 190px;
+  height: 7px;
+  background: rgba(20, 12, 6, 0.72);
+  border: 1px solid rgba(201, 155, 68, 0.6);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.boot-bar-fill {
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(90deg, #c99b44, #f5d684, #c99b44);
+  border-radius: 999px;
+  animation: boot-slide 1.15s ease-in-out infinite;
+}
+@keyframes boot-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(200%); }
+}
+
+/* Floating Toast Notifications */
+#toast-container {
+  position: fixed;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  z-index: 45;
+  pointer-events: none;
+  max-width: min(560px, 92vw);
+}
+.toast-item {
+  background: rgba(42, 29, 19, 0.94);
+  color: #fff3d2;
+  border: 2px solid #c99b44;
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.toast-item.warning {
+  border-color: #f0b24a;
+  color: #ffe7a8;
+}
+.toast-item.danger {
+  border-color: #e05252;
+  color: #ffd0d0;
+}
+#place-banner.warning-flash {
+  color: #ffe28a !important;
+  filter: drop-shadow(0 0 8px rgba(240, 150, 40, 0.65));
+}

@@ -40,7 +40,7 @@ export function recomputeBorders(state) {
     }
   }
 
-  // Destroy any buildings or flags that lost their territory! (Classic Settlers 2!)
+  // Destroy any buildings or flags that lost their territory!
   for (const b of [...state.buildings.values()]) {
     if (b.type === 'headquarters') continue;
     const i = map.idx(b.x, b.y);

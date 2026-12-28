@@ -273,7 +273,7 @@ export function openInventoryModal(ui) {
   }
 
 export function openScenarioModal(ui) {
-    const hasSave = !!localStorage.getItem('settlers2_save_v1');
+    const hasSave = !!(localStorage.getItem('flagstead_save_v1') || localStorage.getItem('settlers2_save_v1'));
     const cards = SCENARIOS.map(
       (s) => `<button class="scenario-card" data-scenario="${s.id}">
         <h3>${s.name}</h3>

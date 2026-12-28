@@ -1,4 +1,4 @@
-// Realistic Acoustic & Physical-Modeling Sound Engine for Settlers II: Roads of Empire
+// Realistic Acoustic & Physical-Modeling Sound Engine for Flagstead
 // Eliminates harsh 8-bit chiptune oscillators in favor of:
 // - Karplus-Strong physical-modeling plucked strings (medieval harp / acoustic lute)
 // - Noise-excited wood/stone/earth modal cavity resonators for authentic craft foley

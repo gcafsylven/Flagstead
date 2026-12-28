@@ -9,10 +9,11 @@ import {
   getSENeighbor,
   gridDist,
 } from './constants.js';
-import { evaluateSite, isPassableLand, isTileUnderBuilding, isTree } from './mapGen.js';
+import { evaluateSite, hasMatchingMineSign, isPassableLand, isTileUnderBuilding, isTree } from './mapGen.js';
 import { findFlagPath, findRoadPath } from './pathfinding.js';
 import {
   buildRoad,
+  callGeologist,
   demolishBuilding,
   findHQ,
   getAvailableAttackers,
@@ -37,7 +38,7 @@ export function stepAI(state, ai, dt) {
 
   if (ai.thinkTimer <= 0) {
     ai.thinkTimer = 4.5;
-    runAIBuildOrder(state);
+    runAIBuildOrder(state, ai);
   }
 
   if (ai.attackTimer <= 0) {
@@ -62,7 +63,7 @@ function countConstructing(state, faction) {
   return n;
 }
 
-function runAIBuildOrder(state) {
+function runAIBuildOrder(state, ai) {
   const faction = FACTION.AI;
   const hq = findHQ(state, faction);
   if (!hq) return;
@@ -74,7 +75,7 @@ function runAIBuildOrder(state) {
     return;
   }
 
-  // Ordered Settlers II expansion build plan
+  // Ordered Flagstead expansion build plan
   const plan = [
     { type: 'woodcutter', target: 2, near: 'tree' },
     { type: 'sawmill', target: 1, near: 'hq' },
@@ -109,6 +110,28 @@ function runAIBuildOrder(state) {
   for (const item of plan) {
     if (countBuildings(state, faction, item.type) < item.target) {
       const spots = findBestBuildSpots(state, faction, item.type, item.near, hq, playerHQ);
+      if (spots.length === 0 && BUILDING_DEFS[item.type]?.size === SITE_TYPE.MINE) {
+        // Dispatch a geologist to prospect nearby mountain tiles before trying to build a mine!
+        if ((state.time - (ai?.lastGeoAt ?? -99)) >= 14) {
+          const netFlags = collectConnectedNetworkFlags(state, faction, hq);
+          let bestFlag = null;
+          let bestDist = Infinity;
+          for (const f of netFlags) {
+            for (const nb of getNeighbors(f.x, f.y, state.map.width, state.map.height)) {
+              const ni = state.map.idx(nb.x, nb.y);
+              if (state.map.terrain[ni] === TERRAIN.MOUNTAIN && state.map.objectType[ni] !== OBJECT_TYPE.SIGN) {
+                const d = gridDist(f.x, f.y, hq.x, hq.y);
+                if (d < bestDist) { bestDist = d; bestFlag = f; }
+              }
+            }
+          }
+          if (bestFlag) {
+            callGeologist(state, bestFlag.id, faction);
+            if (ai) ai.lastGeoAt = state.time;
+          }
+        }
+        continue;
+      }
       for (const spot of spots) {
         const res = placeBuilding(state, item.type, spot.x, spot.y, faction);
         if (!res.ok) continue;
@@ -202,7 +225,7 @@ function findBestBuildSpots(state, faction, type, nearKind, hq, playerHQ) {
 
       const site = evaluateSite(state, x, y, faction);
       const fits =
-        (def.size === SITE_TYPE.MINE && site === SITE_TYPE.MINE) ||
+        (def.size === SITE_TYPE.MINE && site === SITE_TYPE.MINE && hasMatchingMineSign(map, i, type)) ||
         (def.size === SITE_TYPE.SMALL && (site === SITE_TYPE.SMALL || site === SITE_TYPE.MEDIUM || site === SITE_TYPE.LARGE)) ||
         (def.size === SITE_TYPE.MEDIUM && (site === SITE_TYPE.MEDIUM || site === SITE_TYPE.LARGE)) ||
         (def.size === SITE_TYPE.LARGE && site === SITE_TYPE.LARGE);

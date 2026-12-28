@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
-import { evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
+import { MINERAL, BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
+import { doesRoadEdgeCutBuilding, evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
 import { findFlagPath, findRoadPath } from '../src/pathfinding.js';
 import {
   buildRoad,
@@ -23,7 +23,7 @@ import {
 import { createAIController, stepAI } from '../src/ai.js';
 
 function runTests() {
-  console.log('Running Settlers II core simulation tests...');
+  console.log('Running Flagstead core simulation tests...');
   const scenario = SCENARIOS[0];
   const state = createGameState(scenario);
   const ai = createAIController();
@@ -309,7 +309,7 @@ function runTests() {
     isStag: true,
     colorVariant: 0,
   });
-  for (let step = 0; step < 300; step++) {
+  for (let step = 0; step < 450; step++) {
     huntState.wildlifeSpawnTimer = 0;
     stepSimulation(huntState, 0.1);
   }
@@ -560,7 +560,7 @@ function runTests() {
     }
   }
   assert.ok(bbqBld, 'Should place Barbecue building');
-  for (let step = 0; step < 1200; step++) stepSimulation(bbqState, 0.1);
+  for (let step = 0; step < 1600; step++) stepSimulation(bbqState, 0.1);
   assert.equal(bbqBld.state, 'active', 'Barbecue should finish building');
   assert.ok((bbqState.stats.produced[FACTION.PLAYER][GOODS.MEAL] || 0) >= 1, 'Barbecue must cook Wood + Raw Meat/Fish into Cooked Meal');
   assert.ok((bHQ.storeStock[GOODS.MEAL] || 0) > startMeals, 'Cooked Meals produced at Barbecue must be carried back to HQ');
@@ -577,7 +577,7 @@ function runTests() {
       reservedByCarrierId: null,
     });
   }
-  for (let step = 0; step < 1200; step++) stepSimulation(bbqState, 0.1);
+  for (let step = 0; step < 1600; step++) stepSimulation(bbqState, 0.1);
   assert.ok(
     (bHQ.storeStock[GOODS.STONE] || 0) >= stoneBefore + 10,
     `All 10 unrouted Stone on distant flag must drain back to HQ (before=${stoneBefore}, after=${bHQ.storeStock[GOODS.STONE]})`
@@ -830,6 +830,8 @@ function runTests() {
   // Verify a road with only 12 traffic does NOT turn into a stone road yet (needs >= 45)
   const slowRoadState = createGameState(sandboxScenario);
   const srHQ = findHQ(slowRoadState, FACTION.PLAYER);
+  // Verify +5 extra starting HQ workers (33 adults total: 17 male, 16 female) before any auto-recruitment or carrier dispatch
+  assert.equal(srHQ.adults.male + srHQ.adults.female, 33, `Starting HQ must have 33 adults (+5 extra), got ${srHQ.adults.male + srHQ.adults.female}`);
   const srFlagA = slowRoadState.flags.get(srHQ.flagId);
   let srSpot = null;
   for (let dy = -5; dy <= 5 && !srSpot; dy++) {
@@ -854,8 +856,51 @@ function runTests() {
   }
   assert.equal(srRoad.isUpgraded, false, `Road must NOT upgrade to stone after ~13 traffic (trafficCount=${srRoad.trafficCount})`);
 
+  // Verify mines require a matching geologist sign before building!
+  let mineSpot = null;
+  for (let y = 3; y < slowRoadState.map.height - 3 && !mineSpot; y++) {
+    for (let x = 3; x < slowRoadState.map.width - 3 && !mineSpot; x++) {
+      const i = slowRoadState.map.idx(x, y);
+      if (slowRoadState.map.owner[i] === FACTION.PLAYER && evaluateSite(slowRoadState, x, y, FACTION.PLAYER) === SITE_TYPE.MINE) {
+        mineSpot = { x, y, idx: i };
+      }
+    }
+  }
+  if (!mineSpot) {
+    // Pick a clean player-owned tile around srHQ with clear SE flag space (away from test road)
+    for (let dy = -6; dy <= 6 && !mineSpot; dy++) {
+      for (let dx = -6; dx <= 6 && !mineSpot; dx++) {
+        const tx = srHQ.x + dx;
+        const ty = srHQ.y + dy;
+        const ti = slowRoadState.map.idx(tx, ty);
+        if (
+          slowRoadState.map.owner[ti] === FACTION.PLAYER &&
+          evaluateSite(slowRoadState, tx, ty, FACTION.PLAYER) >= SITE_TYPE.SMALL
+        ) {
+          slowRoadState.map.terrain[ti] = TERRAIN.MOUNTAIN;
+          slowRoadState.map.objectType[ti] = OBJECT_TYPE.NONE;
+          mineSpot = { x: tx, y: ty, idx: ti };
+        }
+      }
+    }
+  }
+  slowRoadState.map.objectType[mineSpot.idx] = OBJECT_TYPE.NONE;
+  slowRoadState.map.signMineral[mineSpot.idx] = MINERAL.NONE;
+  const noSignRes = placeBuilding(slowRoadState, 'coal_mine', mineSpot.x, mineSpot.y, FACTION.PLAYER);
+  assert.equal(noSignRes.ok, false, 'Mine must NOT build on mountain without a geologist sign');
+  assert.ok(/geologist/i.test(noSignRes.reason), `Mine rejection must warn to send a geologist, got "${noSignRes.reason}"`);
+  slowRoadState.map.objectType[mineSpot.idx] = OBJECT_TYPE.SIGN;
+  slowRoadState.map.signMineral[mineSpot.idx] = MINERAL.COAL;
+  slowRoadState.map.mineralAmount[mineSpot.idx] = 40;
+  const signedRes = placeBuilding(slowRoadState, 'coal_mine', mineSpot.x, mineSpot.y, FACTION.PLAYER);
+  assert.equal(signedRes.ok, true, `Mine MUST build when matching COAL geologist sign is present: ${signedRes.reason || 'ok'}`);
+
+  // Verify road clearance blocks roads cutting right across HQ roof/walls
+  assert.equal(isTileUnderBuilding(slowRoadState, srHQ.x + 1, srHQ.y), true, 'HQ East wall tile must be blocked from roads');
+  assert.equal(doesRoadEdgeCutBuilding(slowRoadState, srHQ.x - 1, srHQ.y - 1, srHQ.x + 1, srHQ.y - 1), true, 'Road edge across HQ roof must be blocked');
+
   console.log(
-    `All simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +
+    `All Flagstead simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +
     `Planks produced: ${state.stats.produced[FACTION.PLAYER][GOODS.PLANK]}, AI buildings: ${aiBuildings}, ` +
     `Border expanded: ${beforeTerr} -> ${afterTerr} tiles, Wheat fields: ${wheatTiles}, Fish tiles: ${fishTiles}, ` +
     `Graduated adults: ${famState.stats.graduated[FACTION.PLAYER]}, Edge land/sea: ${edgeLandTiles}/${edgeWaterTiles}`

@@ -1,4 +1,4 @@
-# Settlers II v2 — Decoupled Artwork & Animation Pipeline
+# Flagstead v2 — Decoupled Artwork & Animation Pipeline
 
 All visual assets live under `assets/` and are wired to the game purely via two JSON manifests. Separate art/animation chat sessions can generate, align, and preview sprites without reading simulation code.
 

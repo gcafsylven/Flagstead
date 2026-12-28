@@ -7,7 +7,25 @@ import {
   getNeighbors,
   getSENeighbor,
   gridDist,
+  gridToWorld,
 } from './constants.js';
+
+export const MINE_MINERAL_MAP = {
+  coal_mine: MINERAL.COAL,
+  iron_mine: MINERAL.IRON,
+  gold_mine: MINERAL.GOLD,
+  granite_mine: MINERAL.GRANITE,
+};
+
+export function hasMatchingMineSign(map, idx, type) {
+  const reqMineral = MINE_MINERAL_MAP[type];
+  if (!reqMineral || !map) return false;
+  return (
+    map.objectType[idx] === OBJECT_TYPE.SIGN &&
+    map.signMineral[idx] === reqMineral &&
+    map.mineralAmount[idx] > 0
+  );
+}
 
 export function createRng(seed) {
   let s = seed >>> 0;
@@ -726,16 +744,52 @@ export function isTileUnderBuilding(state, x, y) {
     if (y <= bld.y) return true;
   }
 
-  // 2. Tall Headquarters & Large keeps also shield the tile directly behind their spire (dy = -2, dx = 0)
+  // 2. Tall Headquarters & Large keeps also shield the roof/tower tiles behind them
   for (const bld of state.buildings.values()) {
-    if (bld.type !== 'headquarters') continue;
-    if (y === bld.y - 2 && x === bld.x) return true;
+    const dx = x - bld.x;
+    const dy = y - bld.y;
+    const sz = BUILDING_DEFS[bld.type]?.size;
+    if (bld.type === 'headquarters') {
+      if (dy === -2 && Math.abs(dx) <= 1) return true;
+      if (dy === -1 && Math.abs(dx) <= 2) return true;
+      if (dy === 0 && Math.abs(dx) === 2) return true;
+    } else if (sz === SITE_TYPE.LARGE) {
+      if (dy === -2 && Math.abs(dx) <= 1) return true;
+    }
   }
 
   return false;
 }
 
-// Compute Settlers II build site quality at (x, y) given current world state
+// Reject any road segment whose midpoint cuts through a building's physical screen footprint
+// (while always allowing clean connections to a building's own SE entrance flag from y >= bld.y + 1).
+export function doesRoadEdgeCutBuilding(state, ax, ay, bx, by) {
+  const { map } = state;
+  const aIdx = map.idx(ax, ay);
+  const bIdx = map.idx(bx, by);
+  const pa = gridToWorld(ax, ay, map.elevation[aIdx]);
+  const pb = gridToWorld(bx, by, map.elevation[bIdx]);
+  const mx = (pa.wx + pb.wx) * 0.5;
+  const my = (pa.wy + pb.wy) * 0.5;
+
+  for (const bld of state.buildings.values()) {
+    const se = getSENeighbor(bld.x, bld.y);
+    const touchesOwnFlag = (ax === se.x && ay === se.y) || (bx === se.x && by === se.y);
+    if (touchesOwnFlag && ay >= bld.y + 1 && by >= bld.y + 1) continue;
+
+    const bPos = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
+    const def = BUILDING_DEFS[bld.type];
+    const halfW = bld.type === 'headquarters' ? 68 : def?.size === SITE_TYPE.LARGE ? 44 : def?.size === SITE_TYPE.MEDIUM ? 34 : 28;
+    const topY = bld.type === 'headquarters' ? bPos.wy - 102 : def?.size === SITE_TYPE.LARGE ? bPos.wy - 56 : bPos.wy - 42;
+    const botY = bPos.wy + 12;
+    if (mx > bPos.wx - halfW && mx < bPos.wx + halfW && my > topY && my < botY) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Compute Flagstead build site quality at (x, y) given current world state
 export function evaluateSite(state, x, y, faction) {
   const { map } = state;
   if (x <= 1 || y <= 1 || x >= map.width - 2 || y >= map.height - 2) return SITE_TYPE.NONE;
@@ -765,11 +819,11 @@ export function evaluateSite(state, x, y, faction) {
 
   const canPlaceFlag = !hasAdjacentFlag && !underBuilding;
 
-  // Never allow placing a building whose NW/NE/W footprint would sit directly on top of an existing road!
+  // Never allow placing a building whose NW/NE/W/E footprint sits directly on top of an existing road!
   const roadUnderNewBuilding = nbs.some((nb) => {
     const ni = map.idx(nb.x, nb.y);
     if ((state.roadVertexCount.get(ni) || 0) <= 0) return false;
-    return nb.y < y || (nb.y === y && nb.x < x);
+    return nb.y <= y;
   });
 
   if (state.roadVertexCount.get(i) > 0 || hasAdjacentBuilding || roadUnderNewBuilding) {

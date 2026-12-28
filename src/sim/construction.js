@@ -1,7 +1,7 @@
 // Flags, roads, T-junction auto-attachment, building placement, and demolition.
 
-import { BUILDING_DEFS, FACTION, FOOD_GOODS, GOOD_LIST, MINERAL, OBJECT_TYPE, RAW_PROTEIN_GOODS, ROLE_TOOL_MAP, SITE_TYPE, getNeighbors, getSENeighbor, gridDist } from '../constants.js';
-import { evaluateSite, isPassableLand, isScenicDecor, isTileUnderBuilding, isTree } from '../mapGen.js';
+import { BUILDING_DEFS, FACTION, FOOD_GOODS, GOOD_LIST, MINERAL, MINERAL_INFO, OBJECT_TYPE, RAW_PROTEIN_GOODS, ROLE_TOOL_MAP, SITE_TYPE, getNeighbors, getSENeighbor, gridDist } from '../constants.js';
+import { MINE_MINERAL_MAP, doesRoadEdgeCutBuilding, evaluateSite, hasMatchingMineSign, isPassableLand, isScenicDecor, isTileUnderBuilding, isTree } from '../mapGen.js';
 import { findRoadPath } from '../pathfinding.js';
 import { rerouteOrphanedGoods } from './logistics.js';
 import { dropGoodAtNearestFlag, findHQ, sendSettlerHome } from './shared.js';
@@ -111,12 +111,15 @@ export function buildRoad(state, startFlagId, path, faction) {
   const endPt = path[path.length - 1];
   const endIdx = map.idx(endPt.x, endPt.y);
 
-  // Avoid duplicate road along overlapping edges
+  // Avoid duplicate road along overlapping edges or cutting through buildings
   for (let k = 0; k < path.length - 1; k++) {
     const a = map.idx(path[k].x, path[k].y);
     const b = map.idx(path[k + 1].x, path[k + 1].y);
     if (state.roadEdgeSet.has(edgeKey(a, b))) {
       return { ok: false, reason: 'Road already exists along that edge' };
+    }
+    if (doesRoadEdgeCutBuilding(state, path[k].x, path[k].y, path[k + 1].x, path[k + 1].y)) {
+      return { ok: false, reason: 'Road cannot pass through a building' };
     }
   }
 
@@ -312,6 +315,18 @@ export function placeBuilding(state, type, x, y, faction) {
     return { ok: false, reason: 'Terrain cannot fit this building size' };
   }
 
+  if (def.size === SITE_TYPE.MINE) {
+    const { map } = state;
+    const mIdx = map.idx(x, y);
+    if (map.objectType[mIdx] !== OBJECT_TYPE.SIGN) {
+      return { ok: false, reason: 'Send out a Geologist from a nearby flag to prospect this mountain first!' };
+    }
+    if (!hasMatchingMineSign(map, mIdx, type)) {
+      const mName = MINERAL_INFO[MINE_MINERAL_MAP[type]]?.name || 'ore';
+      return { ok: false, reason: `No matching ${mName} sign at this site!` };
+    }
+  }
+
   const { map } = state;
   const idx = map.idx(x, y);
   const se = getSENeighbor(x, y);
@@ -473,7 +488,7 @@ export function tryAutoAttachFlagToNearbyRoad(state, flagId, faction) {
       const v = road.path[k + 1];
       const uIdx = map.idx(u.x, u.y);
       const vIdx = map.idx(v.x, v.y);
-      if (seNbSet.has(uIdx) && seNbSet.has(vIdx) && !isTileUnderBuilding(state, u.x, u.y) && !isTileUnderBuilding(state, v.x, v.y)) {
+      if (seNbSet.has(uIdx) && seNbSet.has(vIdx) && !isTileUnderBuilding(state, u.x, u.y) && !isTileUnderBuilding(state, v.x, v.y) && !doesRoadEdgeCutBuilding(state, u.x, u.y, v.x, v.y)) {
         // Preferred: a clean "T" — keep the passing road straight and hang a 1-tile spur from a
         // junction flag on the road tile in front of (below) our entrance flag.
         const opts = [k, k + 1]

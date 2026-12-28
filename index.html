@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Settlers II: Roads of Empire</title>
+  <title>Flagstead</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -16,7 +16,7 @@
       <div class="hud-cluster brand-cluster" id="btn-home" title="Center on Headquarters (H)">
         <div class="brand-medallion">🏛</div>
         <div class="brand-text">
-          <div class="brand-title">SETTLERS II</div>
+          <div class="brand-title">FLAGSTEAD</div>
           <div class="brand-sub" id="scenario-label">Green Valley</div>
         </div>
       </div>
@@ -41,6 +41,9 @@
         <button class="hud-btn" id="btn-menu" title="New Map / Scenarios">🗺 Maps</button>
       </div>
     </header>
+
+    <!-- Floating Toast Notifications (visible even when Advisor panel is hidden) -->
+    <div id="toast-container" aria-live="polite"></div>
 
     <!-- Road Mode Banner -->
     <div id="road-banner" class="hidden">
@@ -82,6 +85,16 @@
     <!-- Modal Overlay (HQ Stock / New Map Picker / Victory) -->
     <div id="modal-overlay" class="hidden">
       <div id="modal-card" class="wood-panel modal-card"></div>
+    </div>
+
+    <!-- Preload Boot Overlay (hides canvas until all HD PNG sprites & manifests are ready) -->
+    <div id="boot-loader">
+      <div class="boot-card wood-panel">
+        <div class="boot-crest">🏛</div>
+        <div class="boot-title">FLAGSTEAD</div>
+        <div class="boot-sub">Preparing the valley…</div>
+        <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+      </div>
     </div>
   </div>
 

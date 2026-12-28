@@ -14,8 +14,10 @@ import {
 } from './simulation.js';
 import { UIController } from './ui.js';
 import { BuildBar, tryPlaceSelected } from './buildBar.js';
+import { whenBuildingSpritesReady } from './buildingSprites.js';
+import { whenWorldSpritesReady } from './worldSprites.js';
 
-class SettlersApp {
+class FlagsteadApp {
   constructor() {
     this.canvas = document.getElementById('world-canvas');
     this.ctx = this.canvas.getContext('2d');
@@ -54,10 +56,23 @@ class SettlersApp {
     this.ui.renderHUD();
 
     // Expose debug hook for automated browser inspection
-    window.__settlersApp = this;
+    window.__flagsteadApp = this;
 
-    this.lastTime = performance.now();
-    requestAnimationFrame((t) => this.loop(t));
+    // Wait until all HD PNG manifests & sprites finish preloading so the very first
+    // rendered frame is pure diorama art (zero flash of legacy vector fallbacks!).
+    Promise.all([whenBuildingSpritesReady(), whenWorldSpritesReady()]).then(() => {
+      const loader = document.getElementById('boot-loader');
+      if (loader) {
+        loader.classList.add('fade-out');
+        setTimeout(() => loader.remove(), 260);
+      }
+      this.ui.renderHUD();
+      if (this.buildBar && this.buildBar.openSize !== null) {
+        this.buildBar.togglePanel(this.buildBar.openSize);
+      }
+      this.lastTime = performance.now();
+      requestAnimationFrame((t) => this.loop(t));
+    });
   }
 
   startScenario(scenario) {
@@ -73,7 +88,7 @@ class SettlersApp {
 
   saveGame() {
     try {
-      localStorage.setItem('settlers2_save_v1', serializeState(this.state));
+      localStorage.setItem('flagstead_save_v1', serializeState(this.state));
       pushNotification(this.state, 'Empire saved to browser storage!', 'success');
       this.sound.play('place_flag');
     } catch (e) {
@@ -82,7 +97,7 @@ class SettlersApp {
   }
 
   loadGame() {
-    const raw = localStorage.getItem('settlers2_save_v1');
+    const raw = localStorage.getItem('flagstead_save_v1') || localStorage.getItem('settlers2_save_v1');
     if (!raw) return;
     try {
       this.state = deserializeState(raw);
@@ -525,5 +540,5 @@ class SettlersApp {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  new SettlersApp();
+  new FlagsteadApp();
 });

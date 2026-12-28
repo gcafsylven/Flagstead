@@ -485,7 +485,7 @@ export function buildBuildingPopupHTML(ui, bld) {
         if (bld.type === 'headquarters') {
           const pop = getFactionPopulationSummary(state, FACTION.PLAYER);
           details += `<div class="info-box">
-            <div style="font-weight:700;margin-bottom:4px;">👥 Settler Population</div>
+            <div style="font-weight:700;margin-bottom:4px;">👥 Village Population</div>
             <div class="stock-row"><span>Adults in HQ (♂ / ♀)</span><strong>${pop.reserveMale} / ${pop.reserveFemale}</strong></div>
             <div class="stock-row"><span>Children / Students</span><strong>${pop.children} / ${pop.students}</strong></div>
           </div>`;

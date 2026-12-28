@@ -1,7 +1,7 @@
 {
-  "name": "settlers-2-roads-of-empire",
+  "name": "flagstead",
   "version": "1.0.0",
-  "description": "A fully working Settlers II-inspired real-time logistics, economy, and territory strategy game.",
+  "description": "Flagstead — real-time medieval logistics, economy, and territory strategy game.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

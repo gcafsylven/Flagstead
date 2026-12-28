@@ -108,11 +108,15 @@ export function drawTree(ctx, wx, wy, type, stage, time, seed) {
 }
 
 export function drawGranite(ctx, wx, wy, stage) {
-  const s = 0.45 + (stage / 6) * 0.65;
+  const st = Math.max(1, Math.min(6, Math.round(stage || 6)));
+  if (drawNatureSprite(ctx, `granite_${st}`, wx, wy, 1.0, 0, Math.round(wx + wy))) {
+    return;
+  }
+  const s = 0.45 + (st / 6) * 0.65;
   if (drawNatureSprite(ctx, 'granite', wx, wy, s, 0, Math.round(wx + wy))) {
     return;
   }
-  drawGraniteFallback(ctx, wx, wy, s, stage);
+  drawGraniteFallback(ctx, wx, wy, s, st);
 }
 
 // Large, lush, multi-stage tilled-furrow crop field (unbuildable once created!)

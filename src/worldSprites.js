@@ -6,13 +6,34 @@
 
 import { ASSET_QUERY } from './version.js';
 
-const MANIFEST_URL = `assets/world_manifest.json?${ASSET_QUERY}`;
+const resolveAssetUrl = (relPath) => new URL(`../${relPath}`, import.meta.url).href;
+const MANIFEST_URL = `${resolveAssetUrl('assets/world_manifest.json')}?${ASSET_QUERY}`;
 
 let manifest = null;
 const imageCache = new Map(); // key -> { img, loaded, failed }
 const patternCache = new WeakMap(); // ctx -> Map<key, CanvasPattern>
 const onReadyCallbacks = [];
 let notifyQueued = false;
+const pendingImgPromises = [];
+let resolveReady = null;
+let readyDone = false;
+const readyPromise = new Promise((resolve) => {
+  resolveReady = resolve;
+});
+
+function finishReady() {
+  if (readyDone) return;
+  readyDone = true;
+  if (resolveReady) resolveReady();
+}
+
+export function whenWorldSpritesReady(timeoutMs = 4500) {
+  if (readyDone) return Promise.resolve();
+  return Promise.race([
+    readyPromise,
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
 
 export function onWorldSpritesUpdated(cb) {
   if (typeof cb === 'function') onReadyCallbacks.push(cb);
@@ -36,21 +57,32 @@ function loadImage(key, src) {
   if (imageCache.has(key)) return;
   const entry = { img: new Image(), loaded: false, failed: false };
   imageCache.set(key, entry);
-  entry.img.onload = () => {
-    entry.loaded = true;
-    scheduleNotify();
-  };
-  entry.img.onerror = () => {
-    entry.failed = true;
-  };
-  entry.img.src = `${src}?${ASSET_QUERY}`;
+  const p = new Promise((resolve) => {
+    entry.img.onload = () => {
+      entry.loaded = true;
+      scheduleNotify();
+      resolve();
+    };
+    entry.img.onerror = () => {
+      entry.failed = true;
+      resolve();
+    };
+  });
+  pendingImgPromises.push(p);
+  entry.img.src = `${resolveAssetUrl(src)}?${ASSET_QUERY}`;
 }
 
 export async function initWorldSprites() {
-  if (typeof fetch === 'undefined') return;
+  if (typeof fetch === 'undefined') {
+    finishReady();
+    return;
+  }
   try {
     const res = await fetch(MANIFEST_URL);
-    if (!res.ok) return;
+    if (!res.ok) {
+      finishReady();
+      return;
+    }
     manifest = await res.json();
 
     for (const cat of ['terrain', 'ground', 'shadows', 'fx', 'sites', 'nature', 'resources']) {
@@ -65,6 +97,10 @@ export async function initWorldSprites() {
         if (def.base) loadImage(`humans:${k}`, def.base);
         if (def.walkStrip) loadImage(`humans:${k}:strip`, def.walkStrip);
         if (def.walkTunic) loadImage(`humans:${k}:strip:tunic`, def.walkTunic);
+        if (def.idleStrip) loadImage(`humans:${k}:idle`, def.idleStrip);
+        if (def.idleTunic) loadImage(`humans:${k}:idle:tunic`, def.idleTunic);
+        if (def.fightStrip) loadImage(`humans:${k}:fight`, def.fightStrip);
+        if (def.fightTunic) loadImage(`humans:${k}:fight:tunic`, def.fightTunic);
         if (def.carryStrip) loadImage(`humans:${k}:carry`, def.carryStrip);
         if (def.carryTunic) loadImage(`humans:${k}:carry:tunic`, def.carryTunic);
         if (def.carryArmStrip) loadImage(`humans:${k}:carryArm`, def.carryArmStrip);
@@ -109,8 +145,10 @@ export async function initWorldSprites() {
       }
     }
     scheduleNotify();
+    Promise.allSettled(pendingImgPromises).then(finishReady);
   } catch (err) {
     console.warn('[v2] Could not load world_manifest.json, using procedural fallback:', err);
+    finishReady();
   }
 }
 
@@ -488,7 +526,7 @@ export function drawNatureSprite(ctx, key, wx, wy, scale, sway = 0, seed = 0, ti
       const cw = wImg.naturalWidth / frames;
       const ch = wImg.naturalHeight;
       const gustSlow = Math.sin(time * 0.34 - wx * 0.004 - wy * 0.003) * 0.06;
-      const rawPhase = time * 0.36 - wx * 0.0032 - wy * 0.0022 + (seed % 97) * 0.173 + gustSlow;
+      const rawPhase = time * 0.52 - wx * 0.0032 - wy * 0.0022 + (seed % 97) * 0.173 + gustSlow;
       const normPhase = ((rawPhase % 1) + 1) % 1;
       const frameIdx = Math.floor(normPhase * frames) % frames;
       const padX = def.windPadX || 0;

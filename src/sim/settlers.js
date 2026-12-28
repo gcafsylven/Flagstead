@@ -649,7 +649,7 @@ export function updateIdleCarrier(state, carrier) {
   if (!flagA || !flagB) return false;
 
   // Check both ends for an unreserved good whose next hop crosses this road,
-  // choosing the highest Transport Priority good first (classic Settlers II)!
+  // choosing the highest Transport Priority good first!
   const checks = [
     { src: flagA, dst: flagB },
     { src: flagB, dst: flagA },

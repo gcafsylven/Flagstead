@@ -1,4 +1,4 @@
-# Settlers II: Roads of Empire — Agent Guide
+# Flagstead — Agent Guide
 
 Isometric strategy game in vanilla ES modules + HTML5 Canvas 2D (no bundler).
 Git branch: `v2-png-buildings` (`main` is the v1 baseline).

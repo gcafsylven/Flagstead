@@ -1,4 +1,4 @@
-// Settlers II v2 — Modular PNG Building Sprite & Animated Sub-Element Loader
+// Flagstead v2 — Modular PNG Building Sprite & Animated Sub-Element Loader
 // Keeps artwork (assets/buildings/<type>/base.png + shadow.png + anim/*.png) decoupled from code.
 
 import { FACTION, FACTION_INFO } from './constants.js';
@@ -6,13 +6,34 @@ import { drawHumanSprite } from './humanSprites.js';
 import { drawFxSprite, drawGroundDecal, drawShadowSprite } from './worldSprites.js';
 import { ASSET_QUERY } from './version.js';
 
-const MANIFEST_URL = `assets/buildings/manifest.json?${ASSET_QUERY}`;
+const resolveAssetUrl = (relPath) => new URL(`../${relPath}`, import.meta.url).href;
+const MANIFEST_URL = `${resolveAssetUrl('assets/buildings/manifest.json')}?${ASSET_QUERY}`;
 
 let manifestData = null;
 let constructionData = null;
 const imageCache = new Map(); // url -> { img, loaded, failed }
 const buildingAnimStates = new Map(); // `${bldId}:${animIdx}` -> { lastTime, phase, vel }
 const onReadyCallbacks = [];
+const pendingImgPromises = [];
+let resolveReady = null;
+let readyDone = false;
+const readyPromise = new Promise((resolve) => {
+  resolveReady = resolve;
+});
+
+function finishReady() {
+  if (readyDone) return;
+  readyDone = true;
+  if (resolveReady) resolveReady();
+}
+
+export function whenBuildingSpritesReady(timeoutMs = 4500) {
+  if (readyDone) return Promise.resolve();
+  return Promise.race([
+    readyPromise,
+    new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
+}
 
 export function onBuildingSpritesUpdated(cb) {
   if (typeof cb === 'function') onReadyCallbacks.push(cb);
@@ -31,24 +52,35 @@ function loadImage(url) {
   if (typeof Image === 'undefined') return entry;
 
   const img = new Image();
-  img.onload = () => {
-    entry.img = img;
-    entry.loaded = true;
-    notifyUpdated();
-  };
-  img.onerror = () => {
-    entry.failed = true;
-  };
-  img.src = url;
+  const p = new Promise((resolve) => {
+    img.onload = () => {
+      entry.img = img;
+      entry.loaded = true;
+      notifyUpdated();
+      resolve();
+    };
+    img.onerror = () => {
+      entry.failed = true;
+      resolve();
+    };
+  });
+  pendingImgPromises.push(p);
+  img.src = /^https?:|^data:|^blob:/.test(url) ? url : resolveAssetUrl(url);
   return entry;
 }
 
 export function initBuildingSprites() {
-  if (typeof fetch === 'undefined') return;
+  if (typeof fetch === 'undefined') {
+    finishReady();
+    return;
+  }
   fetch(MANIFEST_URL)
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
-      if (!data || !data.buildings) return;
+      if (!data || !data.buildings) {
+        finishReady();
+        return;
+      }
       manifestData = data.buildings;
       constructionData = data.construction || null;
       if (constructionData) {
@@ -75,8 +107,9 @@ export function initBuildingSprites() {
         }
       }
       notifyUpdated();
+      Promise.allSettled(pendingImgPromises).then(finishReady);
     })
-    .catch(() => { /* fallback cleanly to procedural art */ });
+    .catch(() => { finishReady(); });
 }
 
 // Door position relative to the entrance flag (world px). Door sits just above the flag so roads

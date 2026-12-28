@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Settlers II — Sprite &amp; Animation Workbench</title>
+  <title>Flagstead — Sprite &amp; Animation Workbench</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -121,7 +121,7 @@
     let lastDrawNow = performance.now();
 
     const HUMAN_ROLES = [
-      'carrier', 'builder', 'carpenter', 'woodcutter', 'forester', 'hunter', 'scout',
+      'carrier', 'soldier', 'builder', 'carpenter', 'woodcutter', 'forester', 'hunter', 'scout',
       'stonemason', 'miner', 'farmer', 'pigbreeder', 'donkeybreeder', 'baker', 'miller',
       'cook', 'fisher', 'wellworker', 'smith', 'smelter', 'toolsmith', 'brewer', 'butcher',
       'minter', 'geologist', 'teacher', 'resident', 'child',
@@ -137,7 +137,11 @@
     }
 
     function ready(img) {
-      return img && img.complete && img.naturalWidth > 0;
+      if (!img) return false;
+      if (typeof HTMLCanvasElement !== 'undefined' && img instanceof HTMLCanvasElement) {
+        return img.width > 0 && img.height > 0;
+      }
+      return Boolean(img.complete && img.naturalWidth > 0);
     }
 
     function getTintedStrip(stripPath, maskPath, hex) {
@@ -200,13 +204,15 @@
         document.getElementById('c-active').onchange = (e) => { state.bldActive = e.target.checked; };
         document.getElementById('c-markers').onchange = (e) => { state.showMarkers = e.target.checked; };
       } else if (tab === 'humans') {
+        const actions = state.role === 'soldier' ? ['walk', 'idle', 'fight'] : ['walk', 'carry', 'chop', 'mine', 'build'];
+        if (!actions.includes(state.action)) state.action = 'walk';
         tabControls.innerHTML = `
           <label>Profession
             <select id="c-role">${HUMAN_ROLES.map((r) => `<option value="${r}" ${r === state.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
           </label>
           <label>Action
             <select id="c-act">
-              ${['walk', 'carry', 'chop', 'mine', 'build'].map((a) => `<option value="${a}" ${a === state.action ? 'selected' : ''}>${a}</option>`).join('')}
+              ${actions.map((a) => `<option value="${a}" ${a === state.action ? 'selected' : ''}>${a}</option>`).join('')}
             </select>
           </label>
           <label>Gender (resident/child)
@@ -216,7 +222,7 @@
             </select>
           </label>
         `;
-        document.getElementById('c-role').onchange = (e) => { state.role = e.target.value; };
+        document.getElementById('c-role').onchange = (e) => { state.role = e.target.value; renderControls(); };
         document.getElementById('c-act').onchange = (e) => { state.action = e.target.value; };
         document.getElementById('c-gender').onchange = (e) => { state.gender = e.target.value; };
       } else if (tab === 'trees') {
@@ -515,6 +521,24 @@
         const cycPct = state.bldActive ? ` | cycle=${Math.round(((t % 6.5) / 6.5) * 100)}%` : ' | idle';
         infoEl.textContent = `${state.bldType} | width=${drawW} | anchor=(${cfg.anchorX},${cfg.anchorY}) | door=(${cfg.doorDx ?? 0},${cfg.doorDy ?? -14}) | anims=${(cfg.animations || []).length}${cycPct}`;
       } else if (worldManifest && tab === 'humans') {
+        if (state.role === 'soldier') {
+          const def = worldManifest.humans.soldier;
+          const act = ['walk', 'idle', 'fight'].includes(state.action) ? state.action : 'walk';
+          const fc = act === 'fight' ? (def.fightFrames || 8) : act === 'idle' ? (def.idleFrames || 6) : (def.frames || 8);
+          const idx = ((frame % fc) + fc) % fc;
+          const img = getTintedStrip(def[`${act}Strip`], def[`${act}Tunic`], '#2b70d6');
+          if (ready(img)) {
+            const cw = (img.naturalWidth || img.width) / fc;
+            const ch = img.naturalHeight || img.height;
+            const drawH = (def.height || 29) * 1.65;
+            const drawW = (drawH * cw) / ch;
+            ctx.drawImage(img, idx * cw, 0, cw, ch, -drawW * (def.anchorX ?? 0.5), -drawH * (def.anchorY ?? 0.922), drawW, drawH);
+          }
+          infoEl.textContent = `role=soldier | action=${act} | frame=${idx + 1}/${fc}`;
+          ctx.restore();
+          requestAnimationFrame(drawFrame);
+          return;
+        }
         const def = worldManifest.humans.villager;
         const app = getWorkerAppearance({ role: state.role, gender: state.gender, faction: 0 });
         const stripKey = `${state.action}Strip`;
@@ -523,8 +547,8 @@
         const idx = ((frame % frameCount) + frameCount) % frameCount;
         const img = getTintedStrip(def[stripKey], def[tunicKey], app.tunicHex);
         if (ready(img)) {
-          const cw = img.naturalWidth / frameCount;
-          const ch = img.naturalHeight;
+          const cw = (img.naturalWidth || img.width) / frameCount;
+          const ch = img.naturalHeight || img.height;
           const drawH = def.height * 1.4;
           const drawW = (drawH * cw) / ch;
           const dx = -drawW * def.anchorX;
