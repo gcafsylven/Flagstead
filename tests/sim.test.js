@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
 import { evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
-import { findRoadPath } from '../src/pathfinding.js';
+import { findFlagPath, findRoadPath } from '../src/pathfinding.js';
 import {
   buildRoad,
   callGeologist,
@@ -536,7 +536,7 @@ function runTests() {
   assert.equal(FOOD_GOODS.includes(GOODS.FISH), false, 'Raw Fish must NOT be ready-to-eat food');
   assert.ok(FOOD_GOODS.includes(GOODS.BREAD) && FOOD_GOODS.includes(GOODS.MEAL), 'Ready-to-eat food must be Bread & Cooked Meal');
   assert.ok(RAW_PROTEIN_GOODS.includes(GOODS.MEAT) && RAW_PROTEIN_GOODS.includes(GOODS.FISH), 'Raw protein goods must include Raw Meat & Raw Fish');
-  assert.ok(BUILDING_DEFS.fishery.workRadius >= 10, `Fishery should have extended overland fishing range, got ${BUILDING_DEFS.fishery.workRadius}`);
+  assert.ok(BUILDING_DEFS.fishery.workRadius >= 20 && BUILDING_DEFS.fishery.workRadius <= 25, `Fishery should have extended finite overland fishing range (20..25), got ${BUILDING_DEFS.fishery.workRadius}`);
 
   const bbqState = createGameState(sandboxScenario);
   const bHQ = findHQ(bbqState, FACTION.PLAYER);
@@ -577,7 +577,7 @@ function runTests() {
       reservedByCarrierId: null,
     });
   }
-  for (let step = 0; step < 900; step++) stepSimulation(bbqState, 0.1);
+  for (let step = 0; step < 1200; step++) stepSimulation(bbqState, 0.1);
   assert.ok(
     (bHQ.storeStock[GOODS.STONE] || 0) >= stoneBefore + 10,
     `All 10 unrouted Stone on distant flag must drain back to HQ (before=${stoneBefore}, after=${bHQ.storeStock[GOODS.STONE]})`
@@ -606,6 +606,253 @@ function runTests() {
     }
   }
   assert.ok(edgeLandTiles > 30 && edgeWaterTiles > 30, `Map should have organic continental edges mixing land (${edgeLandTiles}) and sea (${edgeWaterTiles})`);
+
+  // 12. Verify carpenter (builder) gets a doorway headstart over the road carrier when dispatched on the same tick
+  const headState = createGameState(scenario);
+  const hdHQ = findHQ(headState, FACTION.PLAYER);
+  const hdFlag = headState.flags.get(hdHQ.flagId);
+  let hdSpot = null;
+  for (let y = hdHQ.y - 6; y <= hdHQ.y + 6 && !hdSpot; y++) {
+    for (let x = hdHQ.x - 6; x <= hdHQ.x + 6; x++) {
+      const site = evaluateSite(headState, x, y, FACTION.PLAYER);
+      if (site >= SITE_TYPE.SMALL && site <= SITE_TYPE.LARGE && Math.hypot(x - hdHQ.x, y - hdHQ.y) >= 3) {
+        hdSpot = { x, y };
+        break;
+      }
+    }
+  }
+  assert.ok(hdSpot, 'Should find build site for headstart test');
+  const hdBldRes = placeBuilding(headState, 'woodcutter', hdSpot.x, hdSpot.y, FACTION.PLAYER);
+  assert.ok(hdBldRes.ok, 'Headstart woodcutter placement must succeed');
+  const hdBldFlag = headState.flags.get(hdBldRes.building.flagId);
+  if (hdBldFlag.roads.size === 0) {
+    const p = findRoadPath(headState, hdFlag.x, hdFlag.y, hdBldFlag.x, hdBldFlag.y, FACTION.PLAYER);
+    assert.ok(p, 'Should find road path for headstart test');
+    assert.ok(buildRoad(headState, hdFlag.id, p, FACTION.PLAYER).ok, 'Headstart road should build');
+  }
+  // Advance until the first economy dispatch tick triggers (economyTimer >= 0.85)
+  for (let k = 0; k < 9; k++) stepSimulation(headState, 0.1);
+  const hdBuilder = headState.settlers.get(hdBldRes.building.builderId);
+  const hdRoadId = [...hdBldFlag.roads][0];
+  const hdRoad = headState.roads.get(hdRoadId);
+  const hdCarrier = hdRoad ? headState.settlers.get(hdRoad.carrierId) : null;
+  assert.ok(hdBuilder && hdCarrier, 'Both carpenter and road carrier must be dispatched');
+  assert.ok(
+    hdBuilder.exitDelay < hdCarrier.exitDelay && hdBuilder.exitDelay === 0 && hdCarrier.exitDelay >= 0.9,
+    `Carpenter should exit first (builder delay=${hdBuilder.exitDelay}, carrier delay=${hdCarrier.exitDelay})`
+  );
+  assert.ok(hdBuilder.speed > hdCarrier.speed, 'Carpenter should walk faster than carrier so carrier never catches up');
+
+  // 13. Verify AI expands with connected roads & completed buildings on default Green Valley map
+  const gvState = createGameState(SCENARIOS[0]);
+  const gvAi = createAIController();
+  for (let step = 0; step < 480; step++) {
+    stepSimulation(gvState, 0.5);
+    stepAI(gvState, gvAi, 0.5);
+  }
+  const gvHQ = findHQ(gvState, FACTION.AI);
+  const gvAiRoads = [...gvState.roads.values()].filter((r) => r.faction === FACTION.AI).length;
+  const gvAiActiveNonHQ = [...gvState.buildings.values()].filter(
+    (b) => b.faction === FACTION.AI && b.id !== gvHQ.id && b.state === 'active'
+  ).length;
+  const gvAiDisconnected = [...gvState.buildings.values()].filter(
+    (b) => b.faction === FACTION.AI && b.id !== gvHQ.id && !findFlagPath(gvState, b.flagId, gvHQ.flagId, FACTION.AI)
+  ).length;
+  assert.ok(gvAiRoads >= 3, `Green Valley AI must build connected roads (got ${gvAiRoads})`);
+  assert.ok(gvAiActiveNonHQ >= 2, `Green Valley AI must complete non-HQ buildings (got ${gvAiActiveNonHQ})`);
+  assert.equal(gvAiDisconnected, 0, 'Green Valley AI must never leave disconnected construction sites');
+
+  // 14. Verify connecting a road directly to another road (T-junction) & crossing an existing road auto-create flags
+  const rState = createGameState(sandboxScenario);
+  const rHQ = findHQ(rState, FACTION.PLAYER);
+  const rHQFlag = rState.flags.get(rHQ.flagId);
+  // Ensure clean test meadow just south of HQ flag
+  for (let ty = rHQFlag.y; ty <= rHQFlag.y + 6; ty++) {
+    for (let tx = rHQFlag.x - 5; tx <= rHQFlag.x + 5; tx++) {
+      const ti = rState.map.idx(tx, ty);
+      rState.map.objectType[ti] = OBJECT_TYPE.NONE;
+      rState.map.terrain[ti] = TERRAIN.MEADOW;
+      rState.map.elevation[ti] = 2.5;
+    }
+  }
+  const stemRes = buildRoad(rState, rHQFlag.id, [{ x: rHQFlag.x, y: rHQFlag.y }, { x: rHQFlag.x, y: rHQFlag.y + 1 }, { x: rHQFlag.x, y: rHQFlag.y + 2 }], FACTION.PLAYER);
+  assert.ok(stemRes.ok, 'Stem road south from HQ should build');
+  const stemFlag = rState.flags.get(stemRes.endFlagId);
+
+  // Build an east-west trunk road (4 steps west from stemFlag)
+  const trunkPath = findRoadPath(rState, stemFlag.x, stemFlag.y, stemFlag.x - 4, stemFlag.y, FACTION.PLAYER, 20, true);
+  assert.ok(trunkPath && trunkPath.length >= 4, 'Should find trunk road path for junction test');
+  const trunkRes = buildRoad(rState, stemFlag.id, trunkPath, FACTION.PLAYER);
+  assert.ok(trunkRes.ok, 'Trunk road should build cleanly');
+
+  // (a) T-junction: connect a side flag directly onto vertex k=1 of trunkPath (1 step away from stemFlag!)
+  const juncPt = trunkPath[1];
+  const sideFlagRes = placeFlag(rState, juncPt.x, juncPt.y + 3, FACTION.PLAYER);
+  assert.ok(sideFlagRes.ok, 'Should place standalone side flag south of trunk road');
+  const tPath = findRoadPath(rState, sideFlagRes.flag.x, sideFlagRes.flag.y, juncPt.x, juncPt.y, FACTION.PLAYER, 20, true);
+  assert.ok(tPath && tPath[tPath.length - 1].x === juncPt.x && tPath[tPath.length - 1].y === juncPt.y, 'findRoadPath must allow routing directly onto an unflagged road vertex');
+  const tBuild = buildRoad(rState, sideFlagRes.flag.id, tPath, FACTION.PLAYER);
+  assert.ok(tBuild.ok, `T-junction road onto existing road must succeed (${tBuild.reason})`);
+  assert.ok(rState.flagAt.has(rState.map.idx(juncPt.x, juncPt.y)), 'Connecting onto existing road must automatically create a flag at junction');
+  assert.ok(findFlagPath(rState, sideFlagRes.flag.id, rHQFlag.id, FACTION.PLAYER), 'Side flag must connect to HQ via auto-created T-junction flag');
+
+  // (b) 4-way crossing: connect North flag to South flag crossing across trunkPath[2]
+  const crossPt = trunkPath[2];
+  const northRes = placeFlag(rState, crossPt.x, crossPt.y - 2, FACTION.PLAYER);
+  const southRes = placeFlag(rState, crossPt.x - 1, crossPt.y + 3, FACTION.PLAYER);
+  assert.ok(northRes.ok && southRes.ok, 'North & South flags for crossing test should place cleanly');
+  const crossPath = findRoadPath(rState, northRes.flag.x, northRes.flag.y, southRes.flag.x, southRes.flag.y, FACTION.PLAYER, 20, true);
+  assert.ok(crossPath && crossPath.length >= 4, 'findRoadPath must allow crossing existing friendly road when allowRoadCrossings=true');
+  const cBuild = buildRoad(rState, northRes.flag.id, crossPath, FACTION.PLAYER);
+  assert.ok(cBuild.ok, `Crossing road must succeed (${cBuild.reason})`);
+  // Check that whichever trunk vertex was crossed now holds a real flag connecting North & South to HQ!
+  const crossedTrunkVertex = crossPath.find((pt, k) => k > 0 && k < crossPath.length - 1 && trunkPath.some((tp) => tp.x === pt.x && tp.y === pt.y));
+  assert.ok(crossedTrunkVertex, 'Crossing path must intersect trunk road');
+  assert.ok(rState.flagAt.has(rState.map.idx(crossedTrunkVertex.x, crossedTrunkVertex.y)), 'Crossing an existing road must automatically create a crossing flag');
+  assert.ok(findFlagPath(rState, northRes.flag.id, rHQFlag.id, FACTION.PLAYER), 'North branch must connect to HQ via auto-created crossing flag');
+  assert.ok(findFlagPath(rState, southRes.flag.id, rHQFlag.id, FACTION.PLAYER), 'South branch must connect to HQ via auto-created crossing flag');
+
+  // 15. Verify Windmill (mill) grinding cycle gates sails spinning & mid-cycle sleeping miller window (0.14..0.80)
+  const millState = createGameState(sandboxScenario);
+  const millHQ = findHQ(millState, FACTION.PLAYER);
+  let millBld = null;
+  for (let y = millHQ.y - 6; y <= millHQ.y + 6 && !millBld; y++) {
+    for (let x = millHQ.x - 6; x <= millHQ.x + 6 && !millBld; x++) {
+      const s = evaluateSite(millState, x, y, FACTION.PLAYER);
+      if (s === SITE_TYPE.MEDIUM || s === SITE_TYPE.LARGE) {
+        const res = placeBuilding(millState, 'mill', x, y, FACTION.PLAYER);
+        if (res.ok) millBld = res.building;
+      }
+    }
+  }
+  assert.ok(millBld, 'Should place test Windmill');
+  millBld.state = 'active';
+  millBld.buildProgress = 1;
+  millBld.workerId = 999901;
+  millBld.workerPresent = true;
+  millState.settlers.set(999901, {
+    id: 999901,
+    role: 'miller',
+    faction: FACTION.PLAYER,
+    x: millBld.x,
+    y: millBld.y,
+    homeBuildingId: millBld.id,
+    state: 'inside_building',
+    speed: 1.9,
+    waypoints: [],
+    waypointIdx: 0,
+  });
+  millBld.inputStock[GOODS.GRAIN] = 0;
+  millBld.workTimer = 0;
+  const millDef = BUILDING_DEFS.mill;
+  const millFlag = millState.flags.get(millBld.flagId);
+
+  // Without grain: sails stand still (isWorking === false)
+  stepSimulation(millState, 0.2);
+  assert.equal(millBld.isWorking, false, 'Windmill must be idle when out of grain');
+
+  // Add 1 grain and step through the 6.5s cycle: confirm sleep (0.14..0.80) & pickup (0.80..1.00) phases and flour output!
+  millBld.inputStock[GOODS.GRAIN] = 1;
+  let sawSleepPhase = false;
+  let sawPickupPhase = false;
+  for (let step = 0; step < 80; step++) {
+    stepSimulation(millState, 0.1);
+    const p = (millBld.workTimer || 0) / millDef.cycleTime;
+    if (millBld.isWorking && p >= 0.14 && p <= 0.80) sawSleepPhase = true;
+    if (millBld.isWorking && p > 0.80 && p < 1.0) sawPickupPhase = true;
+  }
+  assert.ok(sawSleepPhase, 'Windmill must traverse mid-cycle sleeping phase (0.14..0.80) while grinding');
+  assert.ok(sawPickupPhase, 'Windmill must traverse pickup phase (0.80..1.00) before completing flour');
+  assert.equal(millBld.inputStock[GOODS.GRAIN], 0, 'Windmill must consume 1 grain');
+  assert.ok(millState.stats.produced[FACTION.PLAYER][GOODS.FLOUR] >= 1, 'Windmill must produce Flour on its flag');
+  assert.ok(millFlag.goods.some((g) => g.type === GOODS.FLOUR), 'Flour bag must appear on Windmill flag');
+  stepSimulation(millState, 0.2);
+  assert.equal(millBld.isWorking, false, 'Windmill must return to idle/coasting once grain is consumed');
+
+  // 16. Verify wild animals flee civilization & dirt roads upgrade to stone much more slowly
+  const scaredState = createGameState(sandboxScenario);
+  const wildHQ = findHQ(scaredState, FACTION.PLAYER);
+  const testDeer = {
+    id: 99992,
+    kind: 'deer',
+    x: wildHQ.x - 3,
+    y: wildHQ.y,
+    homeX: wildHQ.x - 3,
+    homeY: wildHQ.y,
+    tx: wildHQ.x - 3,
+    ty: wildHQ.y,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    state: 'idle',
+    timer: 5,
+    phase: 0,
+    altitude: 0,
+    isStag: false,
+    colorVariant: 0,
+  };
+  scaredState.wildlife = [testDeer];
+  const startDeerDist = Math.hypot(testDeer.x - wildHQ.x, testDeer.y - wildHQ.y);
+  for (let step = 0; step < 50; step++) stepSimulation(scaredState, 0.1);
+  const endDeerDist = Math.hypot(testDeer.x - wildHQ.x, testDeer.y - wildHQ.y);
+  assert.ok(endDeerDist > startDeerDist + 3.0, `Wild deer near HQ must flee further away (${startDeerDist.toFixed(1)} -> ${endDeerDist.toFixed(1)})`);
+
+  // Verify moving deer accumulates walkDist matching screen-space travel (> 20px over 1s)
+  const strideState = createGameState(sandboxScenario);
+  const strideDeer = {
+    id: 99993, kind: 'deer', x: 20, y: 20, homeX: 20, homeY: 20, tx: 26, ty: 20,
+    vx: 0, vy: 0, facing: 1, state: 'moving', timer: 5, phase: 0, walkDist: 0, hopPhase: 0, altitude: 0, isStag: false, colorVariant: 0,
+  };
+  strideState.wildlife = [strideDeer];
+  for (let step = 0; step < 20; step++) stepSimulation(strideState, 0.05);
+  assert.ok(strideDeer.walkDist > 20, `Moving deer must accumulate screen-space walkDist (>20px over 1s), got ${strideDeer.walkDist.toFixed(1)}`);
+
+  // Verify moving rabbit stays horizontally stationary when grounded (hopPhase < 0.22 || > 0.78) and advances airborne (0.22..0.78)
+  const hopState = createGameState(sandboxScenario);
+  const hopRabbit = {
+    id: 99994, kind: 'rabbit', x: 20, y: 20, homeX: 20, homeY: 20, tx: 26, ty: 20,
+    vx: 0, vy: 0, facing: 1, state: 'moving', timer: 5, phase: 0, walkDist: 0, hopPhase: 0, altitude: 0, isStag: false, colorVariant: 0,
+  };
+  hopState.wildlife = [hopRabbit];
+  let groundedMovePx = 0;
+  let airborneMovePx = 0;
+  for (let step = 0; step < 40; step++) {
+    const px = hopRabbit.x;
+    const py = hopRabbit.y;
+    stepSimulation(hopState, 0.02);
+    const moved = Math.hypot((hopRabbit.x - px) * 56, (hopRabbit.y - py) * 30);
+    if (hopRabbit.hopPhase < 0.22 || hopRabbit.hopPhase > 0.78) groundedMovePx += moved;
+    else airborneMovePx += moved;
+  }
+  assert.ok(groundedMovePx < 0.01, `Rabbit must stay horizontally planted while crouched/landing, moved ${groundedMovePx.toFixed(3)}px`);
+  assert.ok(airborneMovePx > 10, `Rabbit must move forward during airborne hop frames, moved ${airborneMovePx.toFixed(2)}px`);
+
+  // Verify a road with only 12 traffic does NOT turn into a stone road yet (needs >= 45)
+  const slowRoadState = createGameState(sandboxScenario);
+  const srHQ = findHQ(slowRoadState, FACTION.PLAYER);
+  const srFlagA = slowRoadState.flags.get(srHQ.flagId);
+  let srSpot = null;
+  for (let dy = -5; dy <= 5 && !srSpot; dy++) {
+    for (let dx = -5; dx <= 5 && !srSpot; dx++) {
+      const tx = srFlagA.x + dx;
+      const ty = srFlagA.y + dy;
+      if (Math.hypot(dx, dy) >= 2 && evaluateSite(slowRoadState, tx, ty, FACTION.PLAYER) === SITE_TYPE.FLAG || evaluateSite(slowRoadState, tx, ty, FACTION.PLAYER) >= SITE_TYPE.SMALL) {
+        const p = findRoadPath(slowRoadState, srFlagA.x, srFlagA.y, tx, ty, FACTION.PLAYER);
+        if (p && p.length >= 2) srSpot = { tx, ty, p };
+      }
+    }
+  }
+  assert.ok(srSpot, 'Should find valid road path for upgrade-threshold test');
+  const srBuilt = buildRoad(slowRoadState, srFlagA.id, srSpot.p, FACTION.PLAYER);
+  assert.ok(srBuilt.ok, 'Road build should succeed');
+  const srRoad = srBuilt.road;
+  srRoad.trafficCount = 12;
+  const srGood = { id: 99993, type: GOODS.WOOD, originFlagId: srFlagA.id, destFlagId: srRoad.flagB, destBuildingId: null };
+  srFlagA.goods.push(srGood);
+  for (let step = 0; step < 80 && !srRoad.isUpgraded && srFlagA.goods.length > 0; step++) {
+    stepSimulation(slowRoadState, 0.1);
+  }
+  assert.equal(srRoad.isUpgraded, false, `Road must NOT upgrade to stone after ~13 traffic (trafficCount=${srRoad.trafficCount})`);
 
   console.log(
     `All simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +

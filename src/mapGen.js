@@ -210,6 +210,17 @@ export function createMap(scenario) {
         }
       }
 
+      // Add natural rolling hills, ridges, valleys & gentle terraces on land
+      if (h > 0.45) {
+        const landMask = smoothstep(Math.min(1, (h - 0.45) / 1.4));
+        const hillWave = (fbm(warpX * 0.068, warpY * 0.068, seed + 733, 3) - 0.48) * 5.2;
+        const ridgeN = 1 - Math.abs(fbm(warpX * 0.092, warpY * 0.092, seed + 1451, 2) * 2 - 1);
+        const ridgeLift = (ridgeN * ridgeN - 0.30) * 2.8;
+        h += (hillWave + ridgeLift) * landMask;
+        // Gentle natural terracing keeps buildable benches on hilltops & valley floors
+        h += Math.sin(h * 1.45) * 0.22 * landMask;
+      }
+
       // Add mountain ridges across the continent
       for (const m of mountainCenters) {
         const d = gridDist(x, y, m.x, m.y);
@@ -234,11 +245,11 @@ export function createMap(scenario) {
         h = h * (1 - cBlend * 0.82) + 2.4 * (cBlend * 0.82);
       }
 
-      // Flatten starting valleys so both HQs have lush buildable space
+      // Flatten starting valleys so both HQs have lush buildable space with hills nearby
       for (const start of [playerStart, aiStart]) {
         const d = gridDist(x, y, start.x, start.y);
-        if (d < 10.5) {
-          const blend = smoothstep(Math.max(0, 1 - d / 10.5));
+        if (d < 7.5) {
+          const blend = smoothstep(Math.max(0, 1 - d / 7.5));
           h = h * (1 - blend) + 2.4 * blend;
         }
       }
@@ -267,13 +278,13 @@ export function createMap(scenario) {
         terrain[i] = TERRAIN.WATER;
       } else if (elevation[i] < 0.92) {
         terrain[i] = TERRAIN.SAND;
-      } else if (elevation[i] >= (climate === 'nordic' ? 7.6 : 9.6)) {
+      } else if (elevation[i] >= (climate === 'nordic' ? 8.6 : 10.4)) {
         terrain[i] = TERRAIN.SNOW;
-      } else if (elevation[i] >= 5.25) {
+      } else if (elevation[i] >= 6.0) {
         terrain[i] = TERRAIN.MOUNTAIN;
       } else if (climate === 'nordic' && temp < 0.31 && elevation[i] >= 3.2) {
         terrain[i] = TERRAIN.SNOW;
-      } else if (elevation[i] >= 3.75) {
+      } else if (elevation[i] >= 4.25) {
         terrain[i] = TERRAIN.HIGHLAND;
       } else if (elevation[i] <= 1.85 && moist > 0.60) {
         terrain[i] = TERRAIN.SWAMP;
@@ -287,9 +298,9 @@ export function createMap(scenario) {
     }
   }
 
-  // Smooth land elevations slightly to avoid harsh vertical spikes
+  // Smooth land elevations lightly to avoid harsh vertical spikes while preserving hills
   const tempElev = new Float32Array(elevation);
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 1; pass++) {
     for (let y = 2; y < height - 2; y++) {
       for (let x = 2; x < width - 2; x++) {
         const i = idx(x, y);
@@ -307,15 +318,18 @@ export function createMap(scenario) {
     tempElev.set(elevation);
   }
 
-  // Re-clamp starting HQ plateau flat & lush so HQ + initial settlements always start smoothly
+  // Re-clamp starting HQ plateau flat & lush with smooth feathered slope into surrounding hills
   for (const start of [playerStart, aiStart]) {
     for (let y = Math.max(3, start.y - 7); y <= Math.min(height - 4, start.y + 7); y++) {
       for (let x = Math.max(3, start.x - 7); x <= Math.min(width - 4, start.x + 7); x++) {
         const d = gridDist(x, y, start.x, start.y);
         const i = idx(x, y);
-        if (d <= 5.2) {
+        if (d <= 3.6) {
           elevation[i] = 2.5;
           terrain[i] = TERRAIN.MEADOW;
+        } else if (d <= 6.8 && !isWaterTerrain(terrain[i])) {
+          const blend = smoothstep(1 - (d - 3.6) / 3.2);
+          elevation[i] = Math.round((elevation[i] * (1 - blend) + 2.5 * blend) * 4) / 4;
         }
       }
     }
@@ -698,23 +712,26 @@ export function isTileUnderBuilding(state, x, y) {
   const idx = map.idx(x, y);
   if (state.buildingAt.has(idx)) return true;
 
+  // 1. Immediate ring around any building: block NW, NE (behind roof) and W, E (side walls)
+  //    so roads never cut through the structure! Keep SE (door flag) and SW (front yard) open.
   const nbs = getNeighbors(x, y, map.width, map.height);
   for (const nb of nbs) {
     const bldId = state.buildingAt.get(map.idx(nb.x, nb.y));
     if (!bldId) continue;
     const bld = state.buildings.get(bldId);
     if (!bld) continue;
-    // The building's SE entrance flag tile is right at its front door (always open for roads!)
     const se = getSENeighbor(bld.x, bld.y);
     if (x === se.x && y === se.y) continue;
-    // NW, NE, and W tiles sit directly behind/under the building's isometric structure!
-    if (y < bld.y || (y === bld.y && x < bld.x)) return true;
-    // Large buildings & HQ also extend visually across their East tile
-    const def = BUILDING_DEFS[bld.type];
-    if (y === bld.y && x > bld.x && def && (def.size === SITE_TYPE.LARGE || bld.type === 'headquarters')) {
-      return true;
-    }
+    // Block back roof (y < bld.y) and both left/right walls (y === bld.y)
+    if (y <= bld.y) return true;
   }
+
+  // 2. Tall Headquarters & Large keeps also shield the tile directly behind their spire (dy = -2, dx = 0)
+  for (const bld of state.buildings.values()) {
+    if (bld.type !== 'headquarters') continue;
+    if (y === bld.y - 2 && x === bld.x) return true;
+  }
+
   return false;
 }
 
@@ -736,6 +753,15 @@ export function evaluateSite(state, x, y, faction) {
   const hasAdjacentFlag = nbs.some((nb) => state.flagAt.has(map.idx(nb.x, nb.y)));
   const hasAdjacentBuilding = nbs.some((nb) => state.buildingAt.has(map.idx(nb.x, nb.y)));
   const underBuilding = isTileUnderBuilding(state, x, y);
+
+  // Keep build-site icons from poking out behind the Headquarters castle towers
+  for (const bld of state.buildings.values()) {
+    if (bld.type !== 'headquarters') continue;
+    const dx = x - bld.x;
+    const dy = y - bld.y;
+    if (dy >= -2 && dy <= 0 && dx >= -1 && dx <= 1) return SITE_TYPE.NONE;
+    if (dy === -1 && dx === 2) return SITE_TYPE.NONE;
+  }
 
   const canPlaceFlag = !hasAdjacentFlag && !underBuilding;
 
@@ -766,6 +792,24 @@ export function evaluateSite(state, x, y, faction) {
         const seAdjFlag = seNbs.some((nb) => state.flagAt.has(map.idx(nb.x, nb.y)));
         seCanHoldFlag = !seAdjFlag;
       }
+    }
+  }
+
+  // Road clearance in front of the door: the entrance flag needs at least one free
+  // neighbouring tile (other than the building itself) where a road can leave.
+  if (seCanHoldFlag) {
+    const existing = state.flagAt.get(seIdx);
+    const alreadyConnected = existing && state.flags.get(existing)?.roads.size > 0;
+    if (!alreadyConnected) {
+      const exitFree = getNeighbors(se.x, se.y, map.width, map.height).some((nb) => {
+        if (nb.x === x && nb.y === y) return false;
+        const ni = map.idx(nb.x, nb.y);
+        if (map.owner[ni] !== faction || !isPassableLand(map, nb.x, nb.y)) return false;
+        const o = map.objectType[ni];
+        if (isTree(o) || o === OBJECT_TYPE.GRANITE || o === OBJECT_TYPE.WHEAT) return false;
+        return !state.buildingAt.has(ni) && !isTileUnderBuilding(state, nb.x, nb.y);
+      });
+      if (!exitFree) seCanHoldFlag = false;
     }
   }
 

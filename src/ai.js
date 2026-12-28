@@ -5,12 +5,15 @@ import {
   OBJECT_TYPE,
   SITE_TYPE,
   TERRAIN,
+  getNeighbors,
+  getSENeighbor,
   gridDist,
 } from './constants.js';
-import { evaluateSite, isTree } from './mapGen.js';
+import { evaluateSite, isPassableLand, isTileUnderBuilding, isTree } from './mapGen.js';
 import { findFlagPath, findRoadPath } from './pathfinding.js';
 import {
   buildRoad,
+  demolishBuilding,
   findHQ,
   getAvailableAttackers,
   launchAttack,
@@ -64,13 +67,12 @@ function runAIBuildOrder(state) {
   const hq = findHQ(state, faction);
   if (!hq) return;
 
+  ensureAllBuildingsConnected(state, faction, hq);
+
   // Limit simultaneous construction sites so AI doesn't stall on planks/stone
   if (countConstructing(state, faction) >= 2) {
-    ensureAllBuildingsConnected(state, faction, hq);
     return;
   }
-
-  ensureAllBuildingsConnected(state, faction, hq);
 
   // Ordered Settlers II expansion build plan
   const plan = [
@@ -94,29 +96,104 @@ function runAIBuildOrder(state) {
     { type: 'mint', target: 1, near: 'hq' },
     { type: 'watchtower', target: 2, near: 'frontier' },
     { type: 'barracks', target: 3, near: 'frontier' },
+    { type: 'forester', target: 2, near: 'tree' },
+    { type: 'barbecue', target: 1, near: 'hq' },
+    { type: 'house', target: 1, near: 'hq' },
+    { type: 'guardhouse', target: 3, near: 'frontier' },
+    { type: 'watchtower', target: 3, near: 'frontier' },
+    { type: 'fortress', target: 1, near: 'frontier' },
   ];
 
   const playerHQ = findHQ(state, FACTION.PLAYER);
 
   for (const item of plan) {
     if (countBuildings(state, faction, item.type) < item.target) {
-      const spot = findBestBuildSpot(state, faction, item.type, item.near, hq, playerHQ);
-      if (spot) {
+      const spots = findBestBuildSpots(state, faction, item.type, item.near, hq, playerHQ);
+      for (const spot of spots) {
         const res = placeBuilding(state, item.type, spot.x, spot.y, faction);
-        if (res.ok) {
-          connectFlagToNetwork(state, res.building.flagId, faction, hq);
+        if (!res.ok) continue;
+        const okConn =
+          res.autoConnected && findFlagPath(state, res.building.flagId, hq.flagId, faction)
+            ? true
+            : connectFlagToNetwork(state, res.building.flagId, faction, hq);
+        if (okConn) {
           return;
         }
+        // Never leave a brand-new disconnected construction site behind!
+        demolishBuilding(state, res.building.id, faction, true);
       }
     }
   }
 }
 
-function findBestBuildSpot(state, faction, type, nearKind, hq, playerHQ) {
+function collectConnectedNetworkFlags(state, faction, hq) {
+  const result = [];
+  for (const f of state.flags.values()) {
+    if (f.faction !== faction) continue;
+    if (f.id === hq.flagId || findFlagPath(state, f.id, hq.flagId, faction)) {
+      result.push(f);
+    }
+  }
+  return result;
+}
+
+function canFootprintConnect(state, x, y, type, faction, netFlags) {
+  const { map } = state;
+  const se = getSENeighbor(x, y);
+  if (!map.inBounds(se.x, se.y)) return false;
+
+  // Quick pre-filter: entrance flag must have at least one walkable non-obstacle neighbor besides (x, y)
+  const seIdx = map.idx(se.x, se.y);
+  const seNbs = getNeighbors(se.x, se.y, map.width, map.height);
+  let openExits = 0;
+  for (const nb of seNbs) {
+    if (nb.x === x && nb.y === y) continue;
+    const ni = map.idx(nb.x, nb.y);
+    if (map.owner[ni] !== faction || !isPassableLand(map, nb.x, nb.y)) continue;
+    if (state.buildingAt.has(ni)) continue;
+    const obj = map.objectType[ni];
+    if (isTree(obj) || obj === OBJECT_TYPE.GRANITE || obj === OBJECT_TYPE.WHEAT) continue;
+    openExits++;
+  }
+  if (openExits === 0) return false;
+
+  // If SE lies directly on a road or next to an already-connected flag, check footprint impact cleanly
+  const idx = map.idx(x, y);
+  state.buildingAt.set(idx, -999);
+  state.buildings.set(-999, { id: -999, type, x, y, faction });
+  try {
+    if (state.flagAt.has(seIdx)) {
+      const fId = state.flagAt.get(seIdx);
+      if (netFlags.some((nf) => nf.id === fId)) return true;
+    }
+    if ((state.roadVertexCount.get(seIdx) || 0) > 0) {
+      for (const r of state.roads.values()) {
+        if (r.faction !== faction) continue;
+        if (r.path.some((p, k) => k > 0 && k < r.path.length - 1 && p.x === se.x && p.y === se.y)) {
+          if (netFlags.some((nf) => nf.id === r.flagA || nf.id === r.flagB)) return true;
+        }
+      }
+    }
+    const nearest = netFlags
+      .map((f) => ({ f, dist: gridDist(se.x, se.y, f.x, f.y) }))
+      .sort((a, b) => a.dist - b.dist)
+      .slice(0, 3);
+    for (const cand of nearest) {
+      const p = findRoadPath(state, se.x, se.y, cand.f.x, cand.f.y, faction, 56);
+      if (p && p.length >= 2) return true;
+    }
+    return false;
+  } finally {
+    state.buildingAt.delete(idx);
+    state.buildings.delete(-999);
+  }
+}
+
+function findBestBuildSpots(state, faction, type, nearKind, hq, playerHQ) {
   const { map } = state;
   const def = BUILDING_DEFS[type];
-  let best = null;
-  let bestScore = -Infinity;
+  const scored = [];
+  const netFlags = collectConnectedNetworkFlags(state, faction, hq);
 
   for (let y = 3; y < map.height - 3; y++) {
     for (let x = 3; x < map.width - 3; x++) {
@@ -167,13 +244,20 @@ function findBestBuildSpot(state, faction, type, nearKind, hq, playerHQ) {
         score = -gridDist(x, y, hq.x, hq.y) * 1.5;
       }
 
-      if (score > bestScore) {
-        bestScore = score;
-        best = { x, y };
-      }
+      scored.push({ x, y, score });
     }
   }
-  return best;
+
+  scored.sort((a, b) => b.score - a.score);
+  const valid = [];
+  // Test reachability lazily from highest-scored candidates first
+  for (const cand of scored.slice(0, 60)) {
+    if (canFootprintConnect(state, cand.x, cand.y, type, faction, netFlags)) {
+      valid.push(cand);
+      if (valid.length >= 12) break;
+    }
+  }
+  return valid;
 }
 
 function countNearby(map, cx, cy, r, predicate) {
@@ -191,10 +275,13 @@ function countNearby(map, cx, cy, r, predicate) {
 }
 
 function ensureAllBuildingsConnected(state, faction, hq) {
-  for (const b of state.buildings.values()) {
+  for (const b of [...state.buildings.values()]) {
     if (b.faction !== faction || b.id === hq.id) continue;
     if (!findFlagPath(state, b.flagId, hq.flagId, faction)) {
-      connectFlagToNetwork(state, b.flagId, faction, hq);
+      const connected = connectFlagToNetwork(state, b.flagId, faction, hq);
+      if (!connected && b.state === 'constructing' && (b.buildProgress || 0) === 0) {
+        demolishBuilding(state, b.id, faction, true);
+      }
     }
   }
 }
@@ -202,8 +289,9 @@ function ensureAllBuildingsConnected(state, faction, hq) {
 function connectFlagToNetwork(state, flagId, faction, hq) {
   const srcFlag = state.flags.get(flagId);
   if (!srcFlag) return false;
+  if (findFlagPath(state, flagId, hq.flagId, faction)) return true;
 
-  // Find nearest already-connected flag belonging to this faction
+  // 1. Try direct connection to any of the closest already-connected flags
   const candidates = [];
   for (const f of state.flags.values()) {
     if (f.faction !== faction || f.id === flagId) continue;
@@ -213,20 +301,50 @@ function connectFlagToNetwork(state, flagId, faction, hq) {
   }
   candidates.sort((a, b) => a.dist - b.dist);
 
-  for (const c of candidates.slice(0, 6)) {
-    const path = findRoadPath(state, srcFlag.x, srcFlag.y, c.flag.x, c.flag.y, faction, 28);
+  for (const c of candidates.slice(0, 10)) {
+    const path = findRoadPath(state, srcFlag.x, srcFlag.y, c.flag.x, c.flag.y, faction, 56);
     if (path && path.length >= 2) {
-      // Split long AI roads with intermediate flags every ~5 steps so goods flow fast!
       const res = buildRoad(state, flagId, path, faction);
       if (res.ok) {
         if (path.length >= 8) {
-          const mid = path[Math.floor(path.length / 2)];
-          placeFlag(state, mid.x, mid.y, faction);
+          for (let k = 4; k <= path.length - 4; k += 4) {
+            placeFlag(state, path[k].x, path[k].y, faction);
+          }
         }
-        return true;
+        return !!findFlagPath(state, flagId, hq.flagId, faction);
       }
     }
   }
+
+  // 2. Try splitting an existing connected road at its closest valid intermediate vertex
+  const roadPts = [];
+  for (const road of state.roads.values()) {
+    if (road.faction !== faction) continue;
+    if (!findFlagPath(state, road.flagA, hq.flagId, faction) && road.flagA !== hq.flagId) continue;
+    for (let k = 1; k < road.path.length - 1; k++) {
+      const pt = road.path[k];
+      roadPts.push({ x: pt.x, y: pt.y, dist: gridDist(srcFlag.x, srcFlag.y, pt.x, pt.y) });
+    }
+  }
+  roadPts.sort((a, b) => a.dist - b.dist);
+
+  for (const pt of roadPts.slice(0, 8)) {
+    const splitRes = placeFlag(state, pt.x, pt.y, faction);
+    if (!splitRes.ok) continue;
+    const path = findRoadPath(state, srcFlag.x, srcFlag.y, pt.x, pt.y, faction, 56);
+    if (path && path.length >= 2) {
+      const res = buildRoad(state, flagId, path, faction);
+      if (res.ok) {
+        if (path.length >= 8) {
+          for (let k = 4; k <= path.length - 4; k += 4) {
+            placeFlag(state, path[k].x, path[k].y, faction);
+          }
+        }
+        return !!findFlagPath(state, flagId, hq.flagId, faction);
+      }
+    }
+  }
+
   return false;
 }
 

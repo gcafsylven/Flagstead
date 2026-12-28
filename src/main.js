@@ -1,8 +1,8 @@
 import { FACTION, SCENARIOS, TILE_H, TILE_W, gridToWorld } from './constants.js';
 import { createAIController, stepAI } from './ai.js';
-import { SoundEngine } from './audio.js?v=12';
-import { findRoadPath } from './pathfinding.js';
-import { pickVertex, renderMinimap, renderWorld } from './renderer.js?v=12';
+import { SoundEngine } from './audio.js';
+import { diagnoseRoadFailure, findRoadPath } from './pathfinding.js';
+import { pickVertex, renderMinimap, renderWorld } from './renderer.js';
 import {
   buildRoad,
   createGameState,
@@ -12,7 +12,8 @@ import {
   serializeState,
   stepSimulation,
 } from './simulation.js';
-import { UIController } from './ui.js?v=12';
+import { UIController } from './ui.js';
+import { BuildBar, tryPlaceSelected } from './buildBar.js';
 
 class SettlersApp {
   constructor() {
@@ -30,18 +31,21 @@ class SettlersApp {
     this.minimapDragging = false;
 
     this.uiState = {
-      showSites: true,
+      showSites: false,
       hoverVertex: null,
       selected: null,
       roadMode: false,
       roadStartFlagId: null,
       roadPreviewPath: null,
       roadPreviewValid: false,
+      placeType: null,
     };
+    this.lastMouse = null;
 
     this.state = createGameState(SCENARIOS[0]);
     this.ai = createAIController();
     this.ui = new UIController(this);
+    this.buildBar = new BuildBar(this);
 
     this.handleResize();
     this.centerOnHQ();
@@ -139,7 +143,7 @@ class SettlersApp {
   }
 
   toggleSites() {
-    this.uiState.showSites = !this.uiState.showSites;
+    // build-site icons removed: placement now uses the bottom build bar
     this.ui.syncTopButtons();
   }
 
@@ -148,16 +152,38 @@ class SettlersApp {
     this.ui.syncTopButtons();
   }
 
-  startRoadMode(flagId) {
+  startRoadMode(flagId, clientX = null, clientY = null) {
     const flag = this.state.flags.get(flagId);
     if (!flag || flag.faction !== FACTION.PLAYER) return;
+    if (typeof document !== 'undefined' && document.activeElement?.blur) {
+      document.activeElement.blur();
+    }
     this.ui.closeContextPopup();
     this.uiState.roadMode = true;
     this.uiState.roadStartFlagId = flagId;
     this.uiState.roadPreviewPath = null;
     this.uiState.roadPreviewValid = false;
     this.canvas.style.cursor = 'crosshair';
+    if (clientX !== null && clientY !== null) {
+      this.uiState.hoverVertex = pickVertex(this.state, this.camera, clientX, clientY, this.canvasW, this.canvasH, true);
+      this.updateRoadPreview();
+    }
     this.ui.syncTopButtons();
+  }
+
+  beginPlacement(typeId) {
+    this.cancelRoadMode();
+    this.ui.closeContextPopup();
+    this.uiState.placeType = typeId;
+    this.canvas.style.cursor = 'crosshair';
+    this.buildBar.setPlacing(typeId);
+  }
+
+  cancelPlacement() {
+    if (!this.uiState.placeType) return;
+    this.uiState.placeType = null;
+    this.canvas.style.cursor = 'default';
+    this.buildBar.setPlacing(null);
   }
 
   cancelRoadMode() {
@@ -185,13 +211,19 @@ class SettlersApp {
       this.uiState.roadPreviewPath = null;
       return;
     }
-    const path = findRoadPath(this.state, startFlag.x, startFlag.y, hv.x, hv.y, FACTION.PLAYER, 32);
+    const path = findRoadPath(this.state, startFlag.x, startFlag.y, hv.x, hv.y, FACTION.PLAYER, 56, true);
     if (path && path.length >= 2) {
+      const el = document.getElementById('road-banner-text');
+      if (el) el.innerHTML = '🛤 <strong>Road Mode:</strong> Click a destination flag or valid land tile. Right-click or <kbd>Esc</kbd> to finish.';
       this.uiState.roadPreviewPath = path;
       this.uiState.roadPreviewValid = true;
     } else {
       this.uiState.roadPreviewPath = [{ x: startFlag.x, y: startFlag.y }, { x: hv.x, y: hv.y }];
       this.uiState.roadPreviewValid = false;
+      const why = diagnoseRoadFailure(this.state, startFlag.x, startFlag.y, hv.x, hv.y, FACTION.PLAYER);
+      const el = document.getElementById('road-banner-text');
+      if (el) el.textContent = `🛤 No road possible: ${why}`;
+      return;
     }
   }
 
@@ -208,8 +240,14 @@ class SettlersApp {
         e.preventDefault();
         this.toggleSites();
       } else if (k === 'escape') {
-        if (this.uiState.roadMode) this.cancelRoadMode();
-        else {
+        if (this.uiState.placeType || this.buildBar.openSize !== null) {
+          e.preventDefault();
+          this.cancelPlacement();
+          this.buildBar.togglePanel(null);
+        } else if (this.uiState.roadMode) {
+          e.preventDefault();
+          this.cancelRoadMode();
+        } else {
           this.ui.closeContextPopup();
           this.ui.closeModal();
         }
@@ -273,8 +311,9 @@ class SettlersApp {
         return;
       }
 
+      this.lastMouse = { x: e.clientX, y: e.clientY };
       if (e.target === this.canvas) {
-        this.uiState.hoverVertex = pickVertex(this.state, this.camera, e.clientX, e.clientY, this.canvasW, this.canvasH);
+        this.uiState.hoverVertex = pickVertex(this.state, this.camera, e.clientX, e.clientY, this.canvasW, this.canvasH, this.uiState.roadMode);
         if (this.uiState.roadMode) {
           this.updateRoadPreview();
         }
@@ -287,7 +326,8 @@ class SettlersApp {
         this.canvas.style.cursor = this.uiState.roadMode ? 'crosshair' : 'default';
         if (e.button === 2 && !this.panDragged) {
           // Quick right-click cancels road mode or closes popup
-          if (this.uiState.roadMode) this.cancelRoadMode();
+          if (this.uiState.placeType) this.cancelPlacement();
+          else if (this.uiState.roadMode) this.cancelRoadMode();
           else this.ui.closeContextPopup();
         }
       }
@@ -329,9 +369,17 @@ class SettlersApp {
   }
 
   handleWorldClick(clientX, clientY) {
-    const v = pickVertex(this.state, this.camera, clientX, clientY, this.canvasW, this.canvasH);
+    this.buildBar.togglePanel(null);
+    this.lastMouse = { x: clientX, y: clientY };
+    const v = pickVertex(this.state, this.camera, clientX, clientY, this.canvasW, this.canvasH, this.uiState.roadMode);
     if (!v) {
       this.ui.closeContextPopup();
+      return;
+    }
+
+    // BUILDING PLACEMENT MODE (from bottom build bar)
+    if (this.uiState.placeType) {
+      tryPlaceSelected(this, v);
       return;
     }
 
@@ -343,11 +391,11 @@ class SettlersApp {
         pushNotification(this.state, 'Cannot build road there — keep inside your territory and avoid trees/obstacles.', 'warning');
         return;
       }
-      const hadExistingFlag = this.state.flagAt.has(v.idx);
+      const connectedToNetwork = this.state.flagAt.has(v.idx) || (this.state.roadVertexCount.get(v.idx) || 0) > 0;
       const res = buildRoad(this.state, this.uiState.roadStartFlagId, this.uiState.roadPreviewPath, FACTION.PLAYER);
       if (res.ok) {
-        if (hadExistingFlag) {
-          // Connected to an existing flag -> finish road mode cleanly!
+        if (connectedToNetwork) {
+          // Connected to an existing flag or road (auto-creating junction flag) -> finish road mode cleanly!
           this.cancelRoadMode();
         } else {
           // Placed a new waypoint flag -> chain seamlessly from the new flag!
@@ -412,13 +460,36 @@ class SettlersApp {
   }
 
   loop(now) {
+    try {
+      this.frame(now);
+    } catch (err) {
+      console.error('Frame error (loop kept alive):', err);
+    }
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  // Run one frame stage; a failure is logged (once per stage/message) but never stops other stages.
+  safely(stage, fn) {
+    try {
+      fn();
+    } catch (err) {
+      this._errSeen = this._errSeen || new Set();
+      const key = `${stage}:${err && err.message}`;
+      if (!this._errSeen.has(key)) {
+        this._errSeen.add(key);
+        console.error(`[${stage}]`, err);
+      }
+    }
+  }
+
+  frame(now) {
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
     this.updateCameraKeyboard(dt);
     this.updateSmoothZoom(dt);
-    stepSimulation(this.state, dt);
-    stepAI(this.state, this.ai, dt);
+    this.safely('sim', () => stepSimulation(this.state, dt));
+    this.safely('ai', () => stepAI(this.state, this.ai, dt));
 
     // Ambient birdsong, breeze & spatial worker foley!
     const camGx = Math.max(0, Math.min(this.state.map.width - 1, Math.round(this.camera.x / TILE_W)));
@@ -445,13 +516,11 @@ class SettlersApp {
     }
 
     // Render isometric world & minimap
-    renderWorld(this.ctx, this.state, this.camera, this.uiState, this.canvasW, this.canvasH);
-    renderMinimap(this.minimapCtx, this.state, this.camera, this.canvasW, this.canvasH);
+    this.safely('render', () => renderWorld(this.ctx, this.state, this.camera, this.uiState, this.canvasW, this.canvasH));
+    this.safely('minimap', () => renderMinimap(this.minimapCtx, this.state, this.camera, this.canvasW, this.canvasH));
 
     // Refresh HUD & live popups
-    this.ui.update(now);
-
-    requestAnimationFrame((t) => this.loop(t));
+    this.safely('ui', () => this.ui.update(now));
   }
 }
 

@@ -4,7 +4,8 @@
 // split cedar shakes, shaggy reed thatch, sloped battered stone plinths, dark-oak timber hoardings,
 // multi-faceted craggy mountain rock outcrops for mines, conical thatched hayricks, and daylight leaded glass).
 
-import { BUILDING_DEFS, FACTION, FACTION_INFO, SITE_TYPE } from './constants.js';
+import { BUILDING_DEFS, FACTION, FACTION_INFO, SITE_TYPE } from '../constants.js';
+import { drawPngBuilding, drawPngBuildingThumb, onBuildingSpritesUpdated } from '../buildingSprites.js';
 import {
   drawArchedArcade,
   drawBatteredStonePlinth,
@@ -35,7 +36,7 @@ import {
   poly,
   seg,
   shadePainterly,
-} from './isoMaterials.js?v=12';
+} from './isoMaterials.js';
 
 function drawStaticBuilding(ctx, type, fInfo, depleted) {
   switch (type) {
@@ -1991,6 +1992,9 @@ function getCachedBuildingSprite(type, faction, depleted) {
 }
 
 export function drawIsometricBuilding(ctx, type, faction, time = 0, active = true, depleted = false) {
+  if (drawPngBuilding(ctx, type, faction, time, active)) {
+    return;
+  }
   const sprite = getCachedBuildingSprite(type, faction, depleted);
   if (sprite) {
     ctx.drawImage(sprite, -SPRITE_ORIGIN_X, -SPRITE_ORIGIN_Y, SPRITE_W, SPRITE_H);
@@ -2001,9 +2005,10 @@ export function drawIsometricBuilding(ctx, type, faction, time = 0, active = tru
 }
 
 const thumbCache = new Map();
+onBuildingSpritesUpdated(() => thumbCache.clear());
 
 export function getIsometricBuildingThumbUrl(type, faction = FACTION.PLAYER) {
-  const key = `${type}_${faction}_v12`;
+  const key = `${type}_${faction}_v15`;
   if (thumbCache.has(key)) return thumbCache.get(key);
   if (typeof document === 'undefined') return '';
 
@@ -2032,19 +2037,21 @@ export function getIsometricBuildingThumbUrl(type, faction = FACTION.PLAYER) {
   ctx.fillStyle = rad;
   ctx.fillRect(0, 0, 220, 156);
 
-  ctx.save();
-  const isTall = ['headquarters', 'fortress', 'watchtower', 'mill'].includes(type);
-  const scale = isTall
-    ? 0.72
-    : def.size === SITE_TYPE.LARGE
-    ? 0.80
-    : def.size === SITE_TYPE.MEDIUM
-    ? 0.88
-    : 0.96;
-  ctx.translate(116, isTall ? 132 : 126);
-  ctx.scale(scale, scale);
-  drawIsometricBuilding(ctx, type, faction, 0.35, true, false);
-  ctx.restore();
+  if (!drawPngBuildingThumb(ctx, type, 220, 156)) {
+    ctx.save();
+    const isTall = ['headquarters', 'fortress', 'watchtower', 'mill'].includes(type);
+    const scale = isTall
+      ? 0.72
+      : def.size === SITE_TYPE.LARGE
+      ? 0.80
+      : def.size === SITE_TYPE.MEDIUM
+      ? 0.88
+      : 0.96;
+    ctx.translate(116, isTall ? 132 : 126);
+    ctx.scale(scale, scale);
+    drawIsometricBuilding(ctx, type, faction, 0.35, true, false);
+    ctx.restore();
+  }
 
   const url = canvas.toDataURL('image/png');
   thumbCache.set(key, url);

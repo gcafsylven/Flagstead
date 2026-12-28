@@ -1,0 +1,37 @@
+/* ===== PNG window skin (single-colour classic style) — overrides all earlier vector styling ===== */
+#resource-strip, #advisor-panel, #btn-sites { display: none !important; }
+
+.wood-panel, #build-bar, #top-bar, #place-banner, #road-banner, #build-tooltip {
+  background: none !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 14px !important;
+  border-image: url('../assets/ui/panel.png') 28 fill / 14px stretch !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  color: #fbeccb;
+}
+#top-bar { border-width: 10px !important; border-image-width: 10px !important; }
+#build-bar { padding: 2px 4px !important; }
+#place-banner, #road-banner { border-width: 12px !important; border-image-width: 12px !important; }
+
+.hud-btn, .build-bar-btn, .mini-btn, .build-size-tab, .modal-tab {
+  background: none !important;
+  border-style: solid !important;
+  border-color: transparent !important;
+  border-width: 8px !important;
+  border-image: url('../assets/ui/button.png') 12 fill / 8px stretch !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #fff3d2 !important;
+  text-shadow: 0 1px 1px rgba(30, 18, 8, 0.8);
+}
+.hud-btn:hover, .build-bar-btn:hover, .mini-btn:hover, .build-size-tab:hover:not(:disabled), .modal-tab:hover { filter: brightness(1.12); }
+.hud-btn.active, .build-bar-btn.active, .build-size-tab.active, .modal-tab.active {
+  border-image: url('../assets/ui/button_active.png') 12 fill / 8px stretch !important;
+  color: #2b1c0e !important;
+  text-shadow: none;
+}
+.build-bar-btn { padding: 2px 8px !important; }
+.icon-close { background: none !important; border: none !important; color: #fbeccb !important; }

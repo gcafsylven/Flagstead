@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "check": "node scripts/check-project.mjs",
     "test": "node tests/sim.test.js",
     "build:dmg": "bash scripts/build-dmg.sh"
   }

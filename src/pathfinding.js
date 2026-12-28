@@ -46,8 +46,27 @@ class MinHeap {
   }
 }
 
+export const ROAD_RULES = { maxSlope: 3.2, anyOwner: false, noRing: false, noWater: false };
+
+function edgeKey(a, b) {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
+function hasFriendlyRoadAt(state, idx, faction) {
+  if ((state.roadVertexCount.get(idx) || 0) <= 0) return false;
+  const x = idx % state.map.width;
+  const y = Math.floor(idx / state.map.width);
+  for (const r of state.roads.values()) {
+    if (r.faction !== faction) continue;
+    for (let k = 1; k < r.path.length - 1; k++) {
+      if (r.path[k].x === x && r.path[k].y === y) return true;
+    }
+  }
+  return false;
+}
+
 // Find a valid road path on the hex grid between two points (used when building roads)
-export function findRoadPath(state, startX, startY, endX, endY, faction, maxSteps = 40) {
+export function findRoadPath(state, startX, startY, endX, endY, faction, maxSteps = 40, allowRoadCrossings = false) {
   const { map } = state;
   const startIdx = map.idx(startX, startY);
   const endIdx = map.idx(endX, endY);
@@ -83,28 +102,36 @@ export function findRoadPath(state, startX, startY, endX, endY, faction, maxStep
 
     for (const nb of nbs) {
       const ni = map.idx(nb.x, nb.y);
+      if (state.roadEdgeSet.has(edgeKey(curr, ni))) continue;
+
       if (ni !== endIdx) {
-        if (map.owner[ni] !== faction) continue;
+        if (!ROAD_RULES.anyOwner && map.owner[ni] !== faction) continue;
         if (!isPassableLand(map, nb.x, nb.y)) continue;
         if (state.buildingAt.has(ni)) continue;
-        if (isTileUnderBuilding(state, nb.x, nb.y)) continue; // Never route roads behind/under building footprints!
+        if (!ROAD_RULES.noRing && isTileUnderBuilding(state, nb.x, nb.y)) continue; // Never route roads behind/under building footprints!
         if (state.flagAt.has(ni)) continue; // Roads connect flag-to-flag, don't pass through intermediate flags
-        if (state.roadVertexCount.get(ni) > 0) continue; // Don't cross existing roads without a flag
+        const onRoad = (state.roadVertexCount.get(ni) || 0) > 0;
+        if (onRoad && (!allowRoadCrossings || !hasFriendlyRoadAt(state, ni, faction))) continue;
         const obj = map.objectType[ni];
-        if (isTree(obj) || obj === OBJECT_TYPE.GRANITE || obj === OBJECT_TYPE.WHEAT) continue;
+        if (obj === OBJECT_TYPE.GRANITE || obj === OBJECT_TYPE.WHEAT) continue; // trees may be cleared by the road
       } else {
-        // Endpoint can be an existing flag or valid land for a new flag
+        // Endpoint can be an existing flag, an existing friendly road vertex, or valid land for a new flag
         if (map.owner[ni] !== faction) continue;
         if (!isPassableLand(map, nb.x, nb.y)) continue;
         if (state.buildingAt.has(ni)) continue;
         if (!state.flagAt.has(ni) && isTileUnderBuilding(state, nb.x, nb.y)) continue;
-        if (map.objectType[ni] === OBJECT_TYPE.WHEAT) continue;
+        const endObj = map.objectType[ni];
+        if (endObj === OBJECT_TYPE.WHEAT) continue;
+        if (!state.flagAt.has(ni) && (isTree(endObj) || endObj === OBJECT_TYPE.GRANITE)) continue;
+        if ((state.roadVertexCount.get(ni) || 0) > 0 && !hasFriendlyRoadAt(state, ni, faction)) continue;
       }
 
-      // Slope penalty (prefer flatter roads, just like S2)
+      // Slope penalty (prefer flatter roads, just like S2; slight penalty when crossing another road)
       const slope = Math.abs(map.elevation[ni] - map.elevation[curr]);
-      if (slope > 3.2) continue;
-      const stepCost = 1 + slope * 0.35;
+      if (slope > ROAD_RULES.maxSlope) continue;
+      const crossingPenalty = ni !== endIdx && (state.roadVertexCount.get(ni) || 0) > 0 ? 1.8 : 0;
+      const treePenalty = ni !== endIdx && isTree(map.objectType[ni]) ? 4 : 0; // clearing a tree is possible but costly
+      const stepCost = 1 + slope * 0.35 + crossingPenalty + treePenalty;
       const tentativeG = currG + stepCost;
 
       if (tentativeG < (gScore.get(ni) ?? Infinity)) {
@@ -261,4 +288,30 @@ export function expandFlagPathToWaypoints(state, flagPath) {
     }
   }
   return waypoints;
+}
+
+// Explain why no road can be laid between two tiles (used for the on-screen hint).
+export function diagnoseRoadFailure(state, sx, sy, ex, ey, faction) {
+  const { map } = state;
+  const ei = map.idx(ex, ey);
+  if (map.owner[ei] !== faction) return 'The target tile is outside your territory.';
+  if (!isPassableLand(map, ex, ey)) return 'The target tile is water, swamp or snow.';
+  if (state.buildingAt.has(ei) || isTileUnderBuilding(state, ex, ey)) return 'The target tile is next to a building.';
+  const eo = map.objectType[ei];
+  if (isTree(eo) || eo === OBJECT_TYPE.GRANITE || eo === OBJECT_TYPE.WHEAT) return 'The target tile is blocked by a tree, rock or field.';
+  const tests = [
+    ['anyOwner', 'Your territory border blocks the way around.'],
+    ['noRing', 'A building blocks the way.'],
+  ];
+  const saved = { ...ROAD_RULES };
+  let msg = 'No walkable route (rocks, fields, water or buildings enclose the start).';
+  for (const [key, text] of tests) {
+    ROAD_RULES[key] = true;
+    const p = findRoadPath(state, sx, sy, ex, ey, faction, 56, true);
+    Object.assign(ROAD_RULES, saved);
+    if (p) { msg = text; break; }
+  }
+  const p2 = findRoadPath(state, sx, sy, ex, ey, faction, 90, true);
+  if (p2) msg = 'Too far — the route is longer than the allowed road length.';
+  return msg;
 }

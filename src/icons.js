@@ -1,5 +1,6 @@
-// Crisp custom illustrated SVG icons for all 18 Settlers II resources + UI emblems
-import { GOODS } from './constants.js';
+// Crisp v2 Diorama PNG icons for all 31 Settlers II resources + UI SVG emblems
+import { GOODS, GOOD_INFO } from './constants.js';
+import { ASSET_QUERY } from './version.js';
 
 const RESOURCE_SVGS = {
   [GOODS.WOOD]: `<svg viewBox="0 0 24 24"><rect x="2" y="12" width="16" height="6" rx="2.5" fill="#7a4924" stroke="#3b200d" stroke-width="1.3"/><ellipse cx="18" cy="15" rx="2.5" ry="3" fill="#d4a36a" stroke="#3b200d" stroke-width="1.2"/><rect x="5" y="6" width="15" height="6" rx="2.5" fill="#91572b" stroke="#3b200d" stroke-width="1.3"/><ellipse cx="20" cy="9" rx="2.3" ry="3" fill="#e3b87d" stroke="#3b200d" stroke-width="1.2"/><circle cx="20" cy="9" r="0.9" fill="#8f5b2d"/></svg>`,
@@ -74,6 +75,9 @@ const RESOURCE_SVGS = {
 };
 
 export function getResourceIconHTML(goodType, size = 16) {
+  if (GOOD_INFO[goodType]) {
+    return `<img class="res-png-icon" src="assets/resources/${goodType}.png?${ASSET_QUERY}" width="${size}" height="${size}" style="width:${size}px;height:${size}px;object-fit:contain;vertical-align:middle;display:inline-block;" alt="${GOOD_INFO[goodType].name}" />`;
+  }
   const svg = RESOURCE_SVGS[goodType];
   if (!svg) return '';
   return `<span class="res-svg-icon" style="width:${size}px;height:${size}px;">${svg}</span>`;

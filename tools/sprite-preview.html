@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Settlers II — Sprite &amp; Animation Workbench</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #231910; color: #f6e7c4; display: flex; flex-direction: column; height: 100vh;
+    }
+    header {
+      display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+      background: #362516; border-bottom: 2px solid #8a6430;
+    }
+    header h1 { font-size: 16px; margin: 0 12px 0 0; color: #ffd97d; }
+    .tabs { display: flex; gap: 6px; }
+    button, select, input[type="range"] {
+      background: #4e3722; color: #fff2d1; border: 1px solid #a67c3c; border-radius: 6px;
+      padding: 5px 10px; font-size: 13px; cursor: pointer;
+    }
+    button.active { background: #c99438; color: #22160b; font-weight: 700; }
+    main { flex: 1; display: flex; min-height: 0; }
+    aside {
+      width: 280px; padding: 14px; background: #2c1e12; border-right: 2px solid #6b4c24;
+      display: flex; flex-direction: column; gap: 12px; overflow: auto;
+    }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #e2cfa4; }
+    label.inline { flex-direction: row; align-items: center; gap: 8px; }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .stage-wrap {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      overflow: hidden; background: #3f5e2c;
+    }
+    canvas { border: 1px solid rgba(255,220,140,0.3); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+    .info {
+      position: absolute; left: 12px; bottom: 12px; padding: 6px 10px; font-size: 12px;
+      background: rgba(28,19,11,0.85); border: 1px solid #8a6430; border-radius: 6px;
+    }
+    .back-link { margin-left: auto; color: #ffd97d; font-size: 13px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sprite &amp; Animation Workbench</h1>
+    <div class="tabs">
+      <button id="tab-buildings" class="active">Buildings</button>
+      <button id="tab-humans">Humans</button>
+      <button id="tab-animals">Animals &amp; Flags</button>
+      <button id="tab-trees">Trees</button>
+    </div>
+    <a class="back-link" href="../index.html">← Back to Game</a>
+  </header>
+
+  <main>
+    <aside id="controls">
+      <div class="row">
+        <label style="flex:1">Zoom
+          <select id="zoom">
+            <option value="1">1×</option>
+            <option value="2" selected>2×</option>
+            <option value="3">3×</option>
+          </select>
+        </label>
+        <label style="flex:1">FPS
+          <input id="fps" type="range" min="1" max="16" value="7" />
+        </label>
+      </div>
+      <div class="row">
+        <button id="btn-play">⏸ Pause</button>
+        <button id="btn-prev">◀ Frame</button>
+        <button id="btn-next">Frame ▶</button>
+        <span id="frame-lbl" style="font-size:12px;">0</span>
+      </div>
+      <div id="tab-controls"></div>
+    </aside>
+
+    <div class="stage-wrap">
+      <canvas id="preview" width="640" height="480"></canvas>
+      <div class="info" id="info">Loading manifests…</div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { getWorkerAppearance } from '../src/humanSprites.js';
+
+    const canvas = document.getElementById('preview');
+    const ctx = canvas.getContext('2d');
+    const tabControls = document.getElementById('tab-controls');
+    const infoEl = document.getElementById('info');
+    const frameLbl = document.getElementById('frame-lbl');
+
+    let tab = 'buildings';
+    let playing = true;
+    let manualFrame = 0;
+    let startTime = performance.now();
+    let zoom = 2;
+    let fps = 7;
+
+    let bldManifest = null;
+    let worldManifest = null;
+    let grassImg = null;
+    const imgCache = new Map();
+    const tintCache = new Map();
+
+    const state = {
+      bldType: 'mill',
+      bldStage: 4,
+      bldActive: true,
+      bldFaction: 'player',
+      showMarkers: true,
+      role: 'woodcutter',
+      action: 'walk',
+      gender: 'male',
+      animalKey: 'animal:stag',
+      animalState: 'move',
+      treeKey: 'tree_oak',
+      treeMode: 'wind',
+    };
+    const bldSpinStates = new Map();
+    let lastDrawNow = performance.now();
+
+    const HUMAN_ROLES = [
+      'carrier', 'builder', 'carpenter', 'woodcutter', 'forester', 'hunter', 'scout',
+      'stonemason', 'miner', 'farmer', 'pigbreeder', 'donkeybreeder', 'baker', 'miller',
+      'cook', 'fisher', 'wellworker', 'smith', 'smelter', 'toolsmith', 'brewer', 'butcher',
+      'minter', 'geologist', 'teacher', 'resident', 'child',
+    ];
+
+    function loadImg(relPath) {
+      if (!relPath) return null;
+      if (imgCache.has(relPath)) return imgCache.get(relPath);
+      const img = new Image();
+      img.src = `../${relPath}?t=${Date.now()}`;
+      imgCache.set(relPath, img);
+      return img;
+    }
+
+    function ready(img) {
+      return img && img.complete && img.naturalWidth > 0;
+    }
+
+    function getTintedStrip(stripPath, maskPath, hex) {
+      const strip = loadImg(stripPath);
+      const mask = loadImg(maskPath);
+      if (!ready(strip)) return null;
+      if (!hex || !ready(mask)) return strip;
+      const key = `${stripPath}:${hex}`;
+      if (tintCache.has(key)) return tintCache.get(key);
+      const w = strip.naturalWidth, h = strip.naturalHeight;
+      const out = document.createElement('canvas');
+      out.width = w; out.height = h;
+      const octx = out.getContext('2d');
+      octx.drawImage(strip, 0, 0);
+      const base = octx.getImageData(0, 0, w, h);
+      const mc = document.createElement('canvas');
+      mc.width = w; mc.height = h;
+      const mctx = mc.getContext('2d');
+      mctx.drawImage(mask, 0, 0, w, h);
+      const md = mctx.getImageData(0, 0, w, h).data;
+      const rv = parseInt(hex.slice(1, 3), 16);
+      const gv = parseInt(hex.slice(3, 5), 16);
+      const bv = parseInt(hex.slice(5, 7), 16);
+      const bd = base.data;
+      for (let i = 0; i < bd.length; i += 4) {
+        const ma = md[i + 3] / 255;
+        if (ma < 0.08 || bd[i + 3] < 20) continue;
+        const lum = Math.min(1.3, (0.299 * bd[i] + 0.587 * bd[i + 1] + 0.114 * bd[i + 2]) / 128);
+        bd[i] = Math.round(bd[i] * (1 - ma) + Math.min(255, rv * lum) * ma);
+        bd[i + 1] = Math.round(bd[i + 1] * (1 - ma) + Math.min(255, gv * lum) * ma);
+        bd[i + 2] = Math.round(bd[i + 2] * (1 - ma) + Math.min(255, bv * lum) * ma);
+      }
+      octx.putImageData(base, 0, 0);
+      tintCache.set(key, out);
+      return out;
+    }
+
+    function renderControls() {
+      if (!bldManifest || !worldManifest) return;
+      if (tab === 'buildings') {
+        const keys = Object.keys(bldManifest.buildings).sort();
+        tabControls.innerHTML = `
+          <label>Building
+            <select id="c-bld">${keys.map((k) => `<option value="${k}" ${k === state.bldType ? 'selected' : ''}>${k}</option>`).join('')}</select>
+          </label>
+          <label>Stage
+            <select id="c-stage">
+              <option value="4" ${state.bldStage === 4 ? 'selected' : ''}>4 — Completed</option>
+              <option value="3" ${state.bldStage === 3 ? 'selected' : ''}>3 — Roof Framing</option>
+              <option value="2" ${state.bldStage === 2 ? 'selected' : ''}>2 — Wall Framing</option>
+              <option value="1" ${state.bldStage === 1 ? 'selected' : ''}>1 — Foundation</option>
+              <option value="0" ${state.bldStage === 0 ? 'selected' : ''}>0 — Sign &amp; Stone</option>
+            </select>
+          </label>
+          <label class="inline"><input id="c-active" type="checkbox" ${state.bldActive ? 'checked' : ''} /> Active (smoke &amp; anims)</label>
+          <label class="inline"><input id="c-markers" type="checkbox" ${state.showMarkers ? 'checked' : ''} /> Show anchor / flag / door markers</label>
+        `;
+        document.getElementById('c-bld').onchange = (e) => { state.bldType = e.target.value; };
+        document.getElementById('c-stage').onchange = (e) => { state.bldStage = Number(e.target.value); };
+        document.getElementById('c-active').onchange = (e) => { state.bldActive = e.target.checked; };
+        document.getElementById('c-markers').onchange = (e) => { state.showMarkers = e.target.checked; };
+      } else if (tab === 'humans') {
+        tabControls.innerHTML = `
+          <label>Profession
+            <select id="c-role">${HUMAN_ROLES.map((r) => `<option value="${r}" ${r === state.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+          </label>
+          <label>Action
+            <select id="c-act">
+              ${['walk', 'carry', 'chop', 'mine', 'build'].map((a) => `<option value="${a}" ${a === state.action ? 'selected' : ''}>${a}</option>`).join('')}
+            </select>
+          </label>
+          <label>Gender (resident/child)
+            <select id="c-gender">
+              <option value="male" ${state.gender === 'male' ? 'selected' : ''}>male</option>
+              <option value="female" ${state.gender === 'female' ? 'selected' : ''}>female</option>
+            </select>
+          </label>
+        `;
+        document.getElementById('c-role').onchange = (e) => { state.role = e.target.value; };
+        document.getElementById('c-act').onchange = (e) => { state.action = e.target.value; };
+        document.getElementById('c-gender').onchange = (e) => { state.gender = e.target.value; };
+      } else if (tab === 'trees') {
+        const trees = Object.keys(worldManifest.nature || {}).filter((k) => k.startsWith('tree_')).sort();
+        if (!trees.includes(state.treeKey)) state.treeKey = trees[0] || 'tree_oak';
+        tabControls.innerHTML = `
+          <label>Tree Species
+            <select id="c-tree">${trees.map((k) => `<option value="${k}" ${k === state.treeKey ? 'selected' : ''}>${k}</option>`).join('')}</select>
+          </label>
+          <label>Mode
+            <select id="c-tree-mode">
+              <option value="wind" ${state.treeMode === 'wind' ? 'selected' : ''}>Animated (Wind)</option>
+              <option value="base" ${state.treeMode === 'base' ? 'selected' : ''}>Static Base</option>
+            </select>
+          </label>
+        `;
+        document.getElementById('c-tree').onchange = (e) => { state.treeKey = e.target.value; };
+        document.getElementById('c-tree-mode').onchange = (e) => { state.treeMode = e.target.value; };
+      } else {
+        const animals = Object.keys(worldManifest.animals || {}).sort().map((k) => `animal:${k}`);
+        const flags = Object.keys(worldManifest.flags || {}).sort().map((k) => `flag:${k}`);
+        const opts = [...animals, ...flags];
+        if (!opts.includes(state.animalKey)) state.animalKey = opts[0] || '';
+        const [akind, akey] = state.animalKey.split(':');
+        const adef = akind === 'animal' ? worldManifest.animals?.[akey] : null;
+        const states = ['move'];
+        if (adef?.idleStrip) states.push('idle');
+        if (adef?.grazeStrip) states.push('graze');
+        if (!states.includes(state.animalState)) state.animalState = 'move';
+        tabControls.innerHTML = `
+          <label>Animal or Flag
+            <select id="c-ani">${opts.map((k) => `<option value="${k}" ${k === state.animalKey ? 'selected' : ''}>${k}</option>`).join('')}</select>
+          </label>
+          ${states.length > 1 ? `<label>Animation State
+            <select id="c-ani-state">${states.map((s) => `<option value="${s}" ${s === state.animalState ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          </label>` : ''}
+        `;
+        document.getElementById('c-ani').onchange = (e) => { state.animalKey = e.target.value; renderControls(); };
+        const stEl = document.getElementById('c-ani-state');
+        if (stEl) stEl.onchange = (e) => { state.animalState = e.target.value; };
+      }
+    }
+
+    function drawGrassBg() {
+      ctx.fillStyle = '#5c8f3c';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (ready(grassImg)) {
+        const pat = ctx.createPattern(grassImg, 'repeat');
+        ctx.fillStyle = pat;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function evalWalkRoute(route, workProgress, ox, oy, drawW, drawH) {
+      if (!route || !Array.isArray(route.waypoints) || route.waypoints.length < 2) return null;
+      let u = -1, reversed = false;
+      if (workProgress >= route.enterStart && workProgress <= route.enterEnd) {
+        u = (workProgress - route.enterStart) / Math.max(0.001, route.enterEnd - route.enterStart);
+      } else if (workProgress >= route.exitStart && workProgress <= route.exitEnd) {
+        u = (workProgress - route.exitStart) / Math.max(0.001, route.exitEnd - route.exitStart);
+        reversed = true;
+      } else {
+        return null;
+      }
+      const pts = (reversed ? [...route.waypoints].reverse() : route.waypoints).map((pt) => ({
+        x: ox + drawW * pt.x, y: oy + drawH * pt.y,
+      }));
+      const segLens = [];
+      let totalLen = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        segLens.push(len); totalLen += len;
+      }
+      if (totalLen < 0.01) return null;
+      const targetDist = Math.max(0, Math.min(1, u)) * totalLen;
+      let acc = 0, wx = pts[0].x, wy = pts[0].y;
+      let segDX = pts[pts.length - 1].x - pts[0].x;
+      const overallDX = segDX;
+      for (let i = 0; i < segLens.length; i++) {
+        const len = segLens[i];
+        if (acc + len >= targetDist || i === segLens.length - 1) {
+          const f = len > 0.001 ? Math.max(0, Math.min(1, (targetDist - acc) / len)) : 0;
+          wx = pts[i].x + (pts[i + 1].x - pts[i].x) * f;
+          wy = pts[i].y + (pts[i + 1].y - pts[i].y) * f;
+          segDX = pts[i + 1].x - pts[i].x;
+          break;
+        }
+        acc += len;
+      }
+      const flipX = (Math.abs(segDX) >= 3 ? segDX : overallDX) < 0 ? -1 : 1;
+      const alpha = !reversed ? (u < 0.15 ? u / 0.15 : 1) : (u > 0.85 ? (1 - u) / 0.15 : 1);
+      return { wx, wy, flipX, walkDist: targetDist, alpha: Math.max(0, Math.min(1, alpha)) };
+    }
+
+    function drawWalkRoutePreview(route, workProgress, ox, oy, drawW, drawH) {
+      if (!worldManifest || !route) return;
+      const pos = evalWalkRoute(route, workProgress, ox, oy, drawW, drawH);
+      if (!pos || pos.alpha <= 0.01) return;
+      const def = worldManifest.humans.villager;
+      const app = getWorkerAppearance({ role: route.role || 'carrier', gender: 'male', faction: 0 });
+      const strip = getTintedStrip(def.walkStrip, def.walkTunic, app.tunicHex);
+      if (!strip) return;
+      const fc = def.frames || 8;
+      const stridePx = def.stridePx || 20;
+      const idx = Math.floor(((pos.walkDist / stridePx) * fc) % fc + fc) % fc;
+      const cw = (strip.width || strip.naturalWidth) / fc;
+      const ch = strip.height || strip.naturalHeight;
+      const wh = (def.height || 25) * 0.95;
+      const ww = (wh * cw) / ch;
+      const dx = -ww * (def.anchorX ?? 0.5);
+      const dy = -wh * (def.anchorY ?? 0.94);
+
+      ctx.save();
+      ctx.translate(pos.wx, pos.wy);
+      ctx.globalAlpha *= pos.alpha;
+      const sh = loadImg('assets/shadows/shadow_unit.png');
+      if (ready(sh)) ctx.drawImage(sh, -6, -1.75, 12, 5.5);
+      ctx.scale(pos.flipX, 1);
+      ctx.drawImage(strip, idx * cw, 0, cw, ch, dx, dy, ww, wh);
+      if (app.hatKey && worldManifest.hats?.[app.hatKey]) {
+        const hd = worldManifest.hats[app.hatKey];
+        const hi = loadImg(hd.base);
+        const anc = def.headAnchors?.walk?.[idx];
+        if (ready(hi) && anc) {
+          const hw = (hd.width || 16) * (wh / (def.height || 25));
+          const hh = hw * (hi.naturalHeight / Math.max(1, hi.naturalWidth));
+          ctx.save();
+          ctx.translate(dx + anc.x * ww, dy + anc.y * wh);
+          ctx.rotate(anc.rot || 0);
+          ctx.drawImage(hi, -hw * (hd.anchorX ?? 0.5), -hh * (hd.anchorY ?? 0.65), hw, hh);
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawAnimZzz(particles, ox, oy, drawW, drawH, t, alpha) {
+      if (!particles || particles.kind !== 'zzz' || alpha <= 0.01) return;
+      const px = ox + drawW * (particles.x ?? 0.5);
+      const py = oy + drawH * (particles.y ?? 0.5);
+      const chars = ['z', 'z', 'Z'];
+      const cycle = particles.cycleSec || 2.6;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const p = (t / cycle + i / 3) % 1;
+        const a = Math.sin(p * Math.PI) * (p < 0.15 ? p / 0.15 : 1) * alpha;
+        if (a <= 0.02) continue;
+        const dx = p * 12 + Math.sin(p * Math.PI * 2 + i) * 2.1;
+        const dy = -p * 24;
+        const fontSize = 5.2 + p * 4.0;
+        const rot = -0.18 + Math.sin(p * Math.PI * 2 + i) * 0.16;
+        ctx.save();
+        ctx.translate(px + dx, py + dy);
+        ctx.rotate(rot);
+        ctx.globalAlpha *= Math.max(0, Math.min(1, a));
+        ctx.font = `bold ${fontSize.toFixed(1)}px Georgia, serif`;
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#352110';
+        ctx.strokeText(chars[i], 0, 0);
+        ctx.fillStyle = '#fff8dd';
+        ctx.fillText(chars[i], 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawFrame(now) {
+      drawGrassBg();
+      const dt = Math.max(0, Math.min(0.1, (now - lastDrawNow) / 1000));
+      lastDrawNow = now;
+      const t = (now - startTime) / 1000;
+      const frame = playing ? Math.floor(t * fps) : manualFrame;
+      frameLbl.textContent = String(frame);
+
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2 + 40);
+      ctx.scale(zoom, zoom);
+
+      if (bldManifest && tab === 'buildings') {
+        const cfg = bldManifest.buildings[state.bldType];
+        const drawW = cfg.width || 120;
+        const base = loadImg(cfg.base);
+        const dirt = cfg.dirt ? loadImg(cfg.dirt) : null;
+        const shadow = cfg.shadow ? loadImg(cfg.shadow) : null;
+        if (ready(dirt) && cfg.dirtBox) {
+          ctx.drawImage(dirt, cfg.dirtBox.x * drawW, cfg.dirtBox.y * drawW, cfg.dirtBox.w * drawW, cfg.dirtBox.h * drawW);
+        }
+        if (ready(shadow) && cfg.shadowBox) {
+          ctx.drawImage(shadow, cfg.shadowBox.x * drawW, cfg.shadowBox.y * drawW, cfg.shadowBox.w * drawW, cfg.shadowBox.h * drawW);
+        }
+        let spriteImg = base;
+        if (state.bldStage < 4) {
+          const cons = bldManifest.construction;
+          const url = state.bldStage === 0 ? cons?.stage0 : cons?.groups?.[cfg.frameGroup]?.[state.bldStage - 1];
+          spriteImg = loadImg(url);
+        }
+        if (ready(spriteImg)) {
+          const drawH = drawW * (spriteImg.naturalHeight / Math.max(1, spriteImg.naturalWidth));
+          const ox = -drawW * (cfg.anchorX ?? 0.5);
+          const oy = -drawH * (cfg.anchorY ?? 0.8);
+          ctx.drawImage(spriteImg, ox, oy, drawW, drawH);
+
+          const cycleP = (t % 6.5) / 6.5;
+          if (state.bldStage === 4 && Array.isArray(cfg.animations)) {
+            cfg.animations.forEach((anim, ai) => {
+              const mode = anim.mode || (anim.onlyWhenActive ? 'active' : 'always');
+              if (state.bldActive && anim.walkRoute) {
+                drawWalkRoutePreview(anim.walkRoute, cycleP, ox, oy, drawW, drawH);
+              }
+              let alpha = 1;
+              if (mode === 'active') {
+                if (!state.bldActive) return;
+                if (anim.phaseStart !== undefined && anim.phaseEnd !== undefined) {
+                  if (cycleP < anim.phaseStart || cycleP > anim.phaseEnd) return;
+                  const fade = anim.fadePhase ?? 0.05;
+                  alpha = fade <= 0 ? 1 : Math.max(0, Math.min(1, (cycleP - anim.phaseStart) / fade, (anim.phaseEnd - cycleP) / fade));
+                }
+              } else if (mode === 'inactive' && state.bldActive) {
+                return;
+              }
+
+              const isStrip = !!anim.strip;
+              const fc = isStrip ? Math.max(1, anim.frameCount || 1) : (anim.frames?.length || 0);
+              if (fc <= 0) return;
+              const afps = anim.fps || fps;
+              let idx = 0;
+              if (mode === 'spin') {
+                const key = `${state.bldType}:${ai}`;
+                let st = bldSpinStates.get(key);
+                if (!st) { st = { phase: 0, vel: state.bldActive ? 1 : 0 }; bldSpinStates.set(key, st); }
+                const rate = dt / Math.max(0.1, anim.coastSec || 0.6);
+                if (playing) {
+                  if (state.bldActive) st.vel = Math.min(1, st.vel + rate * 1.4);
+                  else st.vel = Math.max(0, st.vel - rate);
+                  st.phase = (st.phase + afps * st.vel * dt) % fc;
+                  idx = ((Math.floor(st.phase) % fc) + fc) % fc;
+                } else {
+                  idx = ((manualFrame % fc) + fc) % fc;
+                }
+              } else {
+                idx = ((playing ? Math.floor(t * afps) : manualFrame) % fc + fc) % fc;
+              }
+
+              const ancX = anim.anchorX ?? 0.5;
+              const ancY = anim.anchorY ?? 0.5;
+              ctx.save();
+              ctx.globalAlpha *= alpha;
+              if (isStrip) {
+                const fi = loadImg(anim.strip);
+                if (ready(fi)) {
+                  const cw = fi.naturalWidth / fc;
+                  const ch = fi.naturalHeight;
+                  const aw = drawW * (anim.w ?? 0.25);
+                  const ah = aw * (ch / Math.max(1, cw));
+                  ctx.drawImage(fi, idx * cw, 0, cw, ch, ox + drawW * (anim.x ?? 0.5) - aw * ancX, oy + drawH * (anim.y ?? 0.5) - ah * ancY, aw, ah);
+                }
+              } else {
+                const fi = loadImg(anim.frames[idx]);
+                if (ready(fi)) {
+                  const aw = drawW * (anim.w ?? 0.25);
+                  const ah = aw * (fi.naturalHeight / Math.max(1, fi.naturalWidth));
+                  ctx.drawImage(fi, ox + drawW * (anim.x ?? 0.5) - aw * ancX, oy + drawH * (anim.y ?? 0.5) - ah * ancY, aw, ah);
+                }
+              }
+              ctx.restore();
+              if (anim.particles) drawAnimZzz(anim.particles, ox, oy, drawW, drawH, t, alpha);
+            });
+          }
+          if (state.bldStage === 4 && state.bldActive && Array.isArray(cfg.smoke)) {
+            const puff = loadImg('assets/fx/smoke_puff.png');
+            for (const sm of cfg.smoke) {
+              for (let i = 0; i < 3; i++) {
+                const p = (t * 0.45 + i / 3) % 1;
+                ctx.save();
+                ctx.globalAlpha = Math.sin(p * Math.PI) * 0.55;
+                const sz = 9 + p * 14;
+                if (ready(puff)) ctx.drawImage(puff, ox + drawW * sm.x + p * 12 - sz / 2, oy + drawH * sm.y - p * 24 - sz / 2, sz, sz);
+                ctx.restore();
+              }
+            }
+          }
+        }
+        if (state.showMarkers) {
+          // Building tile anchor (white), SE flag (blue), door offset (yellow)
+          const flagX = 28, flagY = 30;
+          const doorX = flagX + (cfg.doorDx ?? 0), doorY = flagY + (cfg.doorDy ?? -14);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.moveTo(0, -6); ctx.lineTo(0, 6); ctx.stroke();
+          ctx.strokeStyle = '#ffdf5e'; ctx.beginPath(); ctx.moveTo(flagX, flagY); ctx.lineTo(doorX, doorY); ctx.stroke();
+          ctx.fillStyle = '#3b82f6'; ctx.beginPath(); ctx.arc(flagX, flagY, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffdf5e'; ctx.beginPath(); ctx.arc(doorX, doorY, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        const cycPct = state.bldActive ? ` | cycle=${Math.round(((t % 6.5) / 6.5) * 100)}%` : ' | idle';
+        infoEl.textContent = `${state.bldType} | width=${drawW} | anchor=(${cfg.anchorX},${cfg.anchorY}) | door=(${cfg.doorDx ?? 0},${cfg.doorDy ?? -14}) | anims=${(cfg.animations || []).length}${cycPct}`;
+      } else if (worldManifest && tab === 'humans') {
+        const def = worldManifest.humans.villager;
+        const app = getWorkerAppearance({ role: state.role, gender: state.gender, faction: 0 });
+        const stripKey = `${state.action}Strip`;
+        const tunicKey = `${state.action}Tunic`;
+        const frameCount = state.action === 'walk' ? def.frames : state.action === 'carry' ? def.carryFrames : def.workFrames;
+        const idx = ((frame % frameCount) + frameCount) % frameCount;
+        const img = getTintedStrip(def[stripKey], def[tunicKey], app.tunicHex);
+        if (ready(img)) {
+          const cw = img.naturalWidth / frameCount;
+          const ch = img.naturalHeight;
+          const drawH = def.height * 1.4;
+          const drawW = (drawH * cw) / ch;
+          const dx = -drawW * def.anchorX;
+          const dy = -drawH * def.anchorY;
+          ctx.drawImage(img, idx * cw, 0, cw, ch, dx, dy, drawW, drawH);
+
+          if (app.hatKey && worldManifest.hats?.[app.hatKey]) {
+            const hd = worldManifest.hats[app.hatKey];
+            const hi = loadImg(hd.base);
+            const anc = def.headAnchors?.[state.action]?.[idx];
+            if (ready(hi) && anc) {
+              const hw = (hd.width || 16) * (drawH / def.height);
+              const hh = hw * (hi.naturalHeight / Math.max(1, hi.naturalWidth));
+              ctx.save();
+              ctx.translate(dx + anc.x * drawW, dy + anc.y * drawH);
+              ctx.rotate(anc.rot || 0);
+              ctx.drawImage(hi, -hw * (hd.anchorX ?? 0.5), -hh * (hd.anchorY ?? 0.7), hw, hh);
+              ctx.restore();
+            }
+          }
+        }
+        infoEl.textContent = `role=${state.role} | action=${state.action} | frame=${idx + 1}/${frameCount} | tunic=${app.tunicHex} | hat=${app.hatKey || 'none'}`;
+      } else if (worldManifest && tab === 'animals') {
+        const [kind, key] = state.animalKey.split(':');
+        const def = kind === 'flag' ? worldManifest.flags?.[key] : worldManifest.animals?.[key];
+        let srcPath = def ? (def.strip || def.base) : null;
+        let fc = def?.frames || 4;
+        if (kind === 'animal' && def) {
+          if (state.animalState === 'idle' && def.idleStrip) {
+            srcPath = def.idleStrip; fc = def.idleFrames || 6;
+          } else if (state.animalState === 'graze' && def.grazeStrip) {
+            srcPath = def.grazeStrip; fc = def.grazeFrames || 6;
+          }
+          if (key === 'duck' || key === 'swan') {
+            ctx.fillStyle = '#2d7fb8';
+            ctx.fillRect(-canvas.width, -canvas.height, canvas.width * 2, canvas.height * 2);
+          }
+        }
+        const img = srcPath ? loadImg(srcPath) : null;
+        if (def && ready(img)) {
+          const idx = ((frame % fc) + fc) % fc;
+          const cw = img.naturalWidth / fc;
+          const ch = img.naturalHeight;
+          const drawH = kind === 'flag' ? (def.height || 34) : ((def.width || 30) * ch / cw);
+          const drawW = (drawH * cw) / ch;
+          ctx.drawImage(img, idx * cw, 0, cw, ch, -drawW * (def.anchorX ?? 0.5), -drawH * (def.anchorY ?? 0.8), drawW, drawH);
+          infoEl.textContent = `${state.animalKey} (${state.animalState}) | frame=${idx + 1}/${fc} | cell=${Math.round(cw)}×${Math.round(ch)}`;
+        }
+      } else if (worldManifest && tab === 'trees') {
+        const def = worldManifest.nature?.[state.treeKey];
+        const baseImg = def ? loadImg(def.base) : null;
+        if (def && ready(baseImg)) {
+          const drawW = def.width || 90;
+          const drawH = (drawW * baseImg.naturalHeight) / baseImg.naturalWidth;
+          const dx = -drawW * (def.anchorX ?? 0.5);
+          const dy = -drawH * (def.anchorY ?? 0.92);
+          ctx.translate(0, 68);
+          if (state.treeMode === 'wind' && def.windStrip) {
+            const wImg = loadImg(def.windStrip);
+            if (ready(wImg)) {
+              const fc = def.windFrames || 12;
+              const idx = ((frame % fc) + fc) % fc;
+              const cw = wImg.naturalWidth / fc;
+              const ch = wImg.naturalHeight;
+              const pxScale = drawW / baseImg.naturalWidth;
+              const padX = def.windPadX || 0;
+              const padTop = def.windPadTop || 0;
+              ctx.drawImage(
+                wImg, idx * cw, 0, cw, ch,
+                dx - padX * pxScale, dy - padTop * pxScale,
+                drawW + padX * 2 * pxScale, drawH + padTop * pxScale
+              );
+              infoEl.textContent = `${state.treeKey} (wind) | frame=${idx + 1}/${fc} | cell=${Math.round(cw)}×${Math.round(ch)}`;
+            }
+          } else {
+            ctx.drawImage(baseImg, dx, dy, drawW, drawH);
+            infoEl.textContent = `${state.treeKey} (static base) | ${baseImg.naturalWidth}×${baseImg.naturalHeight}`;
+          }
+        }
+      }
+
+      ctx.restore();
+      requestAnimationFrame(drawFrame);
+    }
+
+    for (const [id, name] of [['tab-buildings', 'buildings'], ['tab-humans', 'humans'], ['tab-animals', 'animals'], ['tab-trees', 'trees']]) {
+      document.getElementById(id).onclick = () => {
+        tab = name;
+        for (const bid of ['tab-buildings', 'tab-humans', 'tab-animals', 'tab-trees']) {
+          document.getElementById(bid).classList.toggle('active', bid === id);
+        }
+        renderControls();
+      };
+    }
+    document.getElementById('zoom').onchange = (e) => { zoom = Number(e.target.value); };
+    document.getElementById('fps').oninput = (e) => { fps = Number(e.target.value); };
+    document.getElementById('btn-play').onclick = (e) => {
+      playing = !playing;
+      e.target.textContent = playing ? '⏸ Pause' : '▶ Play';
+    };
+    document.getElementById('btn-prev').onclick = () => { playing = false; document.getElementById('btn-play').textContent = '▶ Play'; manualFrame = Math.max(0, manualFrame - 1); };
+    document.getElementById('btn-next').onclick = () => { playing = false; document.getElementById('btn-play').textContent = '▶ Play'; manualFrame += 1; };
+
+    Promise.all([
+      fetch('../assets/buildings/manifest.json').then((r) => r.json()),
+      fetch('../assets/world_manifest.json').then((r) => r.json()),
+    ]).then(([bm, wm]) => {
+      bldManifest = bm;
+      worldManifest = wm;
+      grassImg = loadImg('assets/terrain/grass.png');
+      renderControls();
+      requestAnimationFrame(drawFrame);
+    }).catch((err) => {
+      infoEl.textContent = `Failed to load manifests: ${err.message}. Serve via npm start.`;
+    });
+  </script>
+</body>
+</html>

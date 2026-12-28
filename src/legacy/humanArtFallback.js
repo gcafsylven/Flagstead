@@ -4,11 +4,12 @@
 // and coordinated full-body tool & carrying rigs (goods cradled in arms/shoulder,
 // two-handed axe/pickaxe/scythe swings, peg-and-mallet hammering, bow drawing, shield lunges).
 
-import { FACTION_INFO, GOODS, SOLDIER_RANKS } from './constants.js';
-import { shadePainterly } from './isoMaterials.js?v=12';
-import { drawGoodIcon } from './sprites.js?v=12';
+import { FACTION_INFO, GOODS, SOLDIER_RANKS } from '../constants.js';
+import { shadePainterly } from './isoMaterials.js';
+import { drawGoodIcon } from '../sprites.js';
+import { drawDonkeySprite, drawHumanSprite, drawShadowSprite } from '../worldSprites.js';
 
-const STRIDE_WORLD_PX = 25;
+const STRIDE_WORLD_PX = 18;
 
 // =========================================================================
 // SCULPTED VOLUMETRIC ANATOMY & 2-BONE IK SOLVERS
@@ -178,7 +179,7 @@ function strikeCurve(t) {
 // PROFESSION COSTUME PALETTES
 // =========================================================================
 
-function getRoleCostume(s, fInfo) {
+export function getRoleCostume(s, fInfo) {
   const c = {
     tunic: fInfo.color,
     tunicLight: fInfo.light,
@@ -388,17 +389,23 @@ export function drawDetailedSettler(ctx, wx, wy, s, time) {
   ctx.save();
   ctx.translate(wx, wy);
 
-  // Soft grounded contact shadow
-  ctx.fillStyle = 'rgba(14, 20, 10, 0.32)';
-  ctx.beginPath();
-  ctx.ellipse(0, 1.8, s.role === 'donkey' ? 12.8 : 9.4, 3.8, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Soft Forest-Moss PNG contact shadow
+  const shRx = s.role === 'donkey' ? 11.2 : 7.4;
+  const shRy = s.role === 'donkey' ? 4.3 : 3.5;
+  if (!drawShadowSprite(ctx, 'unit', 0, 1.4, shRx, shRy, 0.90)) {
+    ctx.fillStyle = 'rgba(10, 24, 8, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.4, s.role === 'donkey' ? 9.8 : 6.6, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (s.role === 'donkey') {
-    ctx.save();
-    ctx.scale(1.22, 1.22);
-    drawPainterlyDonkey(ctx, s, fInfo, isMoving, phase, cosA >= 0 ? 1 : -1, time);
-    ctx.restore();
+    if (!drawDonkeySprite(ctx, s, isMoving, phase, cosA >= 0 ? 1 : -1, time, drawGoodIcon)) {
+      ctx.save();
+      ctx.scale(1.22, 1.22);
+      drawPainterlyDonkey(ctx, s, fInfo, isMoving, phase, cosA >= 0 ? 1 : -1, time);
+      ctx.restore();
+    }
     ctx.restore();
     return;
   }
@@ -414,23 +421,42 @@ export function drawDetailedSettler(ctx, wx, wy, s, time) {
   const rig = computeActionRig(s, time, phase, isMoving);
 
   const isChild = s.role === 'child';
-  const charScale = isChild ? 0.90 : 1.26;
+  const charScale = isChild ? 0.63 : 0.88;
   const bob = isMoving ? Math.abs(Math.sin(phase)) * (isChild ? 2.1 : 1.25) : Math.sin(time * (isChild ? 4.2 : 2.1) + s.id) * (isChild ? 0.65 : 0.22);
   const hipY = -8.6 - bob + rig.crouch;
 
-  const isBlinking = ((time * 1.05 + s.id * 1.73) % 4.3) < 0.14;
-  const isHurt = s.hitFlash > 0;
+  // V2 PNG Human Sprites (Villager & Soldier) — with horizontal flip, stride bob/tilt, and carried goods!
+  const spriteFlip = s.state === 'fighting'
+    ? (s.faction === 0 ? 1 : -1)
+    : (cosA < -0.05 ? -1 : 1);
+  const humanKey = s.role === 'soldier' ? 'soldier' : 'villager';
+  const usedHumanPng = drawHumanSprite(
+    ctx,
+    humanKey,
+    s,
+    isMoving,
+    phase,
+    spriteFlip,
+    isChild ? 0.72 : 1.0,
+    time,
+    drawGoodIcon
+  );
 
-  ctx.save();
-  ctx.scale(flipX * charScale, charScale);
+  if (!usedHumanPng) {
+    const isBlinking = ((time * 1.05 + s.id * 1.73) % 4.3) < 0.14;
+    const isHurt = s.hitFlash > 0;
 
-  if (view === 'side') {
-    renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBlinking, isHurt, time);
-  } else {
-    renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, view === 'back', isBlinking, isHurt, time);
+    ctx.save();
+    ctx.scale(flipX * charScale, charScale);
+
+    if (view === 'side') {
+      renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBlinking, isHurt, time);
+    } else {
+      renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, view === 'back', isBlinking, isHurt, time);
+    }
+
+    ctx.restore(); // undo flipX
   }
-
-  ctx.restore(); // undo flipX
 
   // Expressive floating speech / mood bubble when a villager hums, laughs, works, or discovers ore!
   if (s.emote && s.emoteTimer > 0) {
@@ -478,7 +504,7 @@ export function drawDetailedSettler(ctx, wx, wy, s, time) {
 // FULL-BODY COORDINATED KINEMATIC RIG (Spine, Knees, Both Hands & Tool!)
 // =========================================================================
 
-function computeActionRig(s, time, phase, isMoving) {
+export function computeActionRig(s, time, phase, isMoving) {
   const rig = {
     spinePitch: isMoving ? 0.09 : 0.02,
     crouch: 0,
@@ -665,7 +691,7 @@ function computeActionRig(s, time, phase, isMoving) {
 // SIDE 3/4 VIEW PAINTERLY HUMAN RENDERER
 // =========================================================================
 
-function renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBlinking, isHurt, time) {
+export function renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBlinking, isHurt, time) {
   const hipX = rig.lungeX;
   const shX = hipX + Math.sin(rig.spinePitch) * 7.8;
   const shY = hipY - Math.cos(rig.spinePitch) * 7.8;
@@ -792,7 +818,7 @@ function renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, ski
 // FRONT & BACK 3/4 VIEW PAINTERLY HUMAN RENDERER
 // =========================================================================
 
-function renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBack, isBlinking, isHurt, time) {
+export function renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBack, isBlinking, isHurt, time) {
   const shY = hipY - 7.8;
   const headY = shY - 5.0;
   const hipShift = isMoving ? Math.sin(phase) * 0.6 : 0;
@@ -1966,7 +1992,7 @@ function drawDetailedCarriedBundle(ctx, goodType, scale = 1.15, ox = 0, oy = 0) 
 // PAINTERLY PACK DONKEY (Sculpted Coat, Faction Saddlecloth & Oak Panniers!)
 // =========================================================================
 
-function drawPainterlyDonkey(ctx, s, fInfo, isMoving, phase, flipX, time) {
+export function drawPainterlyDonkey(ctx, s, fInfo, isMoving, phase, flipX, time) {
   const bob = isMoving ? Math.abs(Math.sin(phase)) * 1.0 : 0;
   const earFlap = Math.sin(time * 5.8 + s.id) * 0.45;
 

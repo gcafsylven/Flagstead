@@ -1,0 +1,1015 @@
+{
+  "version": 2,
+  "description": "Settlers II v2 Building Artwork Manifest. All 31 buildings use static transparent PNG sprites under assets/buildings/<type>/base.png completely separated from game logic.",
+  "buildings": {
+    "headquarters": {
+      "base": "assets/buildings/headquarters/base.png",
+      "width": 184,
+      "anchorX": 0.61,
+      "anchorY": 0.81,
+      "shadowRx": 58,
+      "shadowRy": 27,
+      "smoke": [
+        {
+          "x": 0.648,
+          "y": 0.256
+        }
+      ],
+      "animations": [
+        {
+          "name": "hq_flag",
+          "strip": "assets/flags/flag_blue_strip.png",
+          "strip_ai": "assets/flags/flag_red_strip.png",
+          "frameCount": 6,
+          "fps": 7,
+          "mode": "always",
+          "showInThumb": true,
+          "x": 0.5708,
+          "y": 0.0677,
+          "w": 0.18,
+          "anchorX": 0.3554,
+          "anchorY": 0.7891
+        }
+      ],
+      "shadow": "assets/buildings/headquarters/shadow.png",
+      "shadowBox": {
+        "x": -0.6278,
+        "y": -0.1496,
+        "w": 1.213,
+        "h": 0.2913
+      },
+      "yard": "large",
+      "dirt": "assets/buildings/headquarters/dirt.png",
+      "dirtBox": {
+        "x": -0.6539,
+        "y": -0.0757,
+        "w": 1.087,
+        "h": 0.213
+      },
+      "frameGroup": "homestead"
+    },
+    "storehouse": {
+      "base": "assets/buildings/storehouse/base.png",
+      "width": 114,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 46,
+      "shadowRy": 22,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/storehouse/shadow.png",
+      "shadowBox": {
+        "x": -0.5204,
+        "y": -0.1221,
+        "w": 1.2281,
+        "h": 0.3298
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/storehouse/dirt.png",
+      "dirtBox": {
+        "x": -0.5484,
+        "y": -0.0519,
+        "w": 1.1439,
+        "h": 0.2386
+      },
+      "frameGroup": "guildhall"
+    },
+    "woodcutter": {
+      "base": "assets/buildings/woodcutter/base.png",
+      "width": 86,
+      "anchorX": 0.45,
+      "anchorY": 0.72,
+      "shadowRx": 36,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.6,
+          "y": 0.026
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/woodcutter/shadow.png",
+      "shadowBox": {
+        "x": -0.5195,
+        "y": -0.1451,
+        "w": 1.3302,
+        "h": 0.3907
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/woodcutter/dirt.png",
+      "dirtBox": {
+        "x": -0.5381,
+        "y": -0.08,
+        "w": 1.1163,
+        "h": 0.2884
+      },
+      "frameGroup": "cottage"
+    },
+    "forester": {
+      "base": "assets/buildings/forester/base.png",
+      "width": 86,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 35,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.734,
+          "y": 0.038
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/forester/shadow.png",
+      "shadowBox": {
+        "x": -0.5381,
+        "y": -0.1544,
+        "w": 1.3581,
+        "h": 0.3907
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/forester/dirt.png",
+      "dirtBox": {
+        "x": -0.5567,
+        "y": -0.0893,
+        "w": 1.1442,
+        "h": 0.2884
+      },
+      "frameGroup": "cottage"
+    },
+    "quarry": {
+      "base": "assets/buildings/quarry/base.png",
+      "width": 92,
+      "anchorX": 0.42,
+      "anchorY": 0.69,
+      "shadowRx": 35,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.585,
+          "y": 0.026
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/quarry/shadow.png",
+      "shadowBox": {
+        "x": -0.4843,
+        "y": -0.1061,
+        "w": 1.2087,
+        "h": 0.3391
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/quarry/dirt.png",
+      "dirtBox": {
+        "x": -0.5104,
+        "y": -0.08,
+        "w": 1.1652,
+        "h": 0.287
+      },
+      "frameGroup": "cottage"
+    },
+    "well": {
+      "base": "assets/buildings/well/base.png",
+      "width": 56,
+      "anchorX": 0.48,
+      "anchorY": 0.77,
+      "shadowRx": 29,
+      "shadowRy": 14,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/well/shadow.png",
+      "shadowBox": {
+        "x": -0.4506,
+        "y": -0.1741,
+        "w": 1.4471,
+        "h": 0.4588
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/well/dirt.png",
+      "dirtBox": {
+        "x": -0.4859,
+        "y": -0.0565,
+        "w": 1.0824,
+        "h": 0.2941
+      },
+      "frameGroup": "cottage"
+    },
+    "fishery": {
+      "base": "assets/buildings/fishery/base.png",
+      "width": 88,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 36,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.707,
+          "y": 0.037
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/fishery/shadow.png",
+      "shadowBox": {
+        "x": -0.5345,
+        "y": -0.1436,
+        "w": 1.2909,
+        "h": 0.3727
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/fishery/dirt.png",
+      "dirtBox": {
+        "x": -0.58,
+        "y": -0.08,
+        "w": 1.1818,
+        "h": 0.2818
+      },
+      "frameGroup": "cottage"
+    },
+    "hunter": {
+      "base": "assets/buildings/hunter/base.png",
+      "width": 88,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 36,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.733,
+          "y": 0.035
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/hunter/shadow.png",
+      "shadowBox": {
+        "x": -0.5345,
+        "y": -0.1345,
+        "w": 1.3818,
+        "h": 0.3727
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/hunter/dirt.png",
+      "dirtBox": {
+        "x": -0.5709,
+        "y": -0.0709,
+        "w": 1.1545,
+        "h": 0.2818
+      },
+      "frameGroup": "cottage"
+    },
+    "barbecue": {
+      "base": "assets/buildings/barbecue/base.png",
+      "width": 86,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 35,
+      "shadowRy": 17,
+      "smoke": [
+        {
+          "x": 0.316,
+          "y": 0.038
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/barbecue/shadow.png",
+      "shadowBox": {
+        "x": -0.5381,
+        "y": -0.1544,
+        "w": 1.293,
+        "h": 0.3907
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/barbecue/dirt.png",
+      "dirtBox": {
+        "x": -0.5847,
+        "y": -0.0893,
+        "w": 1.1628,
+        "h": 0.2884
+      },
+      "frameGroup": "cottage"
+    },
+    "barracks": {
+      "base": "assets/buildings/barracks/base.png",
+      "width": 92,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 37,
+      "shadowRy": 18,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/barracks/shadow.png",
+      "shadowBox": {
+        "x": -0.5104,
+        "y": -0.1496,
+        "w": 1.3565,
+        "h": 0.4
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/barracks/dirt.png",
+      "dirtBox": {
+        "x": -0.5539,
+        "y": -0.0626,
+        "w": 1.1478,
+        "h": 0.2783
+      },
+      "frameGroup": "cottage"
+    },
+    "house": {
+      "base": "assets/buildings/house/base.png",
+      "width": 88,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 37,
+      "shadowRy": 18,
+      "smoke": [
+        {
+          "x": 0.355,
+          "y": 0.081
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/house/shadow.png",
+      "shadowBox": {
+        "x": -0.5345,
+        "y": -0.1436,
+        "w": 1.3545,
+        "h": 0.3727
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/house/dirt.png",
+      "dirtBox": {
+        "x": -0.58,
+        "y": -0.08,
+        "w": 1.1455,
+        "h": 0.2909
+      },
+      "frameGroup": "cottage"
+    },
+    "sawmill": {
+      "base": "assets/buildings/sawmill/base.png",
+      "width": 108,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 45,
+      "shadowRy": 21,
+      "smoke": [
+        {
+          "x": 0.728,
+          "y": 0.04
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/sawmill/shadow.png",
+      "shadowBox": {
+        "x": -0.5207,
+        "y": -0.1541,
+        "w": 1.2889,
+        "h": 0.363
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/sawmill/dirt.png",
+      "dirtBox": {
+        "x": -0.5578,
+        "y": -0.08,
+        "w": 1.163,
+        "h": 0.2667
+      },
+      "frameGroup": "guildhall"
+    },
+    "mill": {
+      "base": "assets/buildings/mill/base.png",
+      "width": 82,
+      "anchorX": 0.49,
+      "anchorY": 0.8,
+      "shadowRx": 40,
+      "shadowRy": 19,
+      "smoke": [
+        {
+          "x": 0.734,
+          "y": 0.138
+        }
+      ],
+      "animations": [
+        {
+          "strip": "assets/buildings/mill/anim/sails_strip.png",
+          "frameCount": 24,
+          "fps": 18,
+          "x": 0.7571,
+          "y": 0.365,
+          "w": 1.24,
+          "anchorX": 0.5,
+          "anchorY": 0.5,
+          "mode": "spin",
+          "coastSec": 0.6,
+          "showInThumb": true
+        },
+        {
+          "strip": "assets/buildings/mill/anim/miller_sleep_strip.png",
+          "frameCount": 4,
+          "fps": 2,
+          "x": 0.445,
+          "y": 0.825,
+          "w": 0.222,
+          "anchorX": 0,
+          "anchorY": 0,
+          "mode": "active",
+          "phaseStart": 0.22,
+          "phaseEnd": 0.74,
+          "fadePhase": 0.025,
+          "walkRoute": {
+            "role": "miller",
+            "enterStart": 0.04,
+            "enterEnd": 0.22,
+            "exitStart": 0.74,
+            "exitEnd": 0.92,
+            "waypoints": [
+              {
+                "x": 0.725,
+                "y": 0.865
+              },
+              {
+                "x": 0.79,
+                "y": 0.935
+              },
+              {
+                "x": 0.585,
+                "y": 0.955
+              }
+            ]
+          },
+          "particles": {
+            "kind": "zzz",
+            "x": 0.555,
+            "y": 0.848,
+            "cycleSec": 2.6
+          }
+        }
+      ],
+      "shadow": "assets/buildings/mill/shadow.png",
+      "shadowBox": {
+        "x": -0.5556,
+        "y": -0.2459,
+        "w": 1.6293,
+        "h": 0.5171
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/mill/dirt.png",
+      "dirtBox": {
+        "x": -0.6141,
+        "y": -0.0507,
+        "w": 1.239,
+        "h": 0.2829
+      },
+      "frameGroup": "tower"
+    },
+    "bakery": {
+      "base": "assets/buildings/bakery/base.png",
+      "width": 104,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 43,
+      "shadowRy": 20,
+      "smoke": [
+        {
+          "x": 0.695,
+          "y": 0.042
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/bakery/shadow.png",
+      "shadowBox": {
+        "x": -0.5262,
+        "y": -0.1338,
+        "w": 1.2846,
+        "h": 0.3462
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/bakery/dirt.png",
+      "dirtBox": {
+        "x": -0.5492,
+        "y": -0.0569,
+        "w": 1.1308,
+        "h": 0.2385
+      },
+      "frameGroup": "guildhall"
+    },
+    "brewery": {
+      "base": "assets/buildings/brewery/base.png",
+      "width": 106,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 44,
+      "shadowRy": 21,
+      "smoke": [
+        {
+          "x": 0.727,
+          "y": 0.038
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/brewery/shadow.png",
+      "shadowBox": {
+        "x": -0.5234,
+        "y": -0.1328,
+        "w": 1.3057,
+        "h": 0.3396
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/brewery/dirt.png",
+      "dirtBox": {
+        "x": -0.5611,
+        "y": -0.08,
+        "w": 1.1623,
+        "h": 0.2566
+      },
+      "frameGroup": "guildhall"
+    },
+    "slaughterhouse": {
+      "base": "assets/buildings/slaughterhouse/base.png",
+      "width": 104,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 42,
+      "shadowRy": 20,
+      "smoke": [
+        {
+          "x": 0.736,
+          "y": 0.038
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/slaughterhouse/shadow.png",
+      "shadowBox": {
+        "x": -0.5262,
+        "y": -0.1338,
+        "w": 1.3231,
+        "h": 0.3462
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/slaughterhouse/dirt.png",
+      "dirtBox": {
+        "x": -0.5646,
+        "y": -0.0877,
+        "w": 1.1308,
+        "h": 0.2769
+      },
+      "frameGroup": "guildhall"
+    },
+    "smelter": {
+      "base": "assets/buildings/smelter/base.png",
+      "width": 106,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 45,
+      "shadowRy": 21,
+      "smoke": [
+        {
+          "x": 0.286,
+          "y": 0.117
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/smelter/shadow.png",
+      "shadowBox": {
+        "x": -0.5234,
+        "y": -0.1404,
+        "w": 1.2906,
+        "h": 0.3472
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/smelter/dirt.png",
+      "dirtBox": {
+        "x": -0.546,
+        "y": -0.08,
+        "w": 1.1472,
+        "h": 0.2642
+      },
+      "frameGroup": "guildhall"
+    },
+    "armory": {
+      "base": "assets/buildings/armory/base.png",
+      "width": 106,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 44,
+      "shadowRy": 21,
+      "smoke": [
+        {
+          "x": 0.658,
+          "y": 0.038
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/armory/shadow.png",
+      "shadowBox": {
+        "x": -0.5008,
+        "y": -0.1479,
+        "w": 1.2226,
+        "h": 0.3547
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/armory/dirt.png",
+      "dirtBox": {
+        "x": -0.5385,
+        "y": -0.0875,
+        "w": 1.1321,
+        "h": 0.2717
+      },
+      "frameGroup": "guildhall"
+    },
+    "metalworks": {
+      "base": "assets/buildings/metalworks/base.png",
+      "width": 104,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 43,
+      "shadowRy": 20,
+      "smoke": [
+        {
+          "x": 0.677,
+          "y": 0.037
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/metalworks/shadow.png",
+      "shadowBox": {
+        "x": -0.5262,
+        "y": -0.1569,
+        "w": 1.2308,
+        "h": 0.3692
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/metalworks/dirt.png",
+      "dirtBox": {
+        "x": -0.5646,
+        "y": -0.08,
+        "w": 1.1615,
+        "h": 0.2692
+      },
+      "frameGroup": "guildhall"
+    },
+    "mint": {
+      "base": "assets/buildings/mint/base.png",
+      "width": 104,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 43,
+      "shadowRy": 20,
+      "smoke": [
+        {
+          "x": 0.275,
+          "y": 0.145
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/mint/shadow.png",
+      "shadowBox": {
+        "x": -0.5262,
+        "y": -0.1492,
+        "w": 1.3231,
+        "h": 0.3692
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/mint/dirt.png",
+      "dirtBox": {
+        "x": -0.5492,
+        "y": -0.0723,
+        "w": 1.1462,
+        "h": 0.2692
+      },
+      "frameGroup": "guildhall"
+    },
+    "school": {
+      "base": "assets/buildings/school/base.png",
+      "width": 106,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 43,
+      "shadowRy": 20,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/school/shadow.png",
+      "shadowBox": {
+        "x": -0.4781,
+        "y": -0.1328,
+        "w": 1.2906,
+        "h": 0.3623
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/school/dirt.png",
+      "dirtBox": {
+        "x": -0.5008,
+        "y": -0.0423,
+        "w": 1.0717,
+        "h": 0.2566
+      },
+      "frameGroup": "guildhall"
+    },
+    "guardhouse": {
+      "base": "assets/buildings/guardhouse/base.png",
+      "width": 100,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 40,
+      "shadowRy": 19,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/guardhouse/shadow.png",
+      "shadowBox": {
+        "x": -0.484,
+        "y": -0.12,
+        "w": 1.232,
+        "h": 0.336
+      },
+      "yard": "medium",
+      "dirt": "assets/buildings/guardhouse/dirt.png",
+      "dirtBox": {
+        "x": -0.516,
+        "y": -0.072,
+        "w": 1.128,
+        "h": 0.264
+      },
+      "frameGroup": "tower"
+    },
+    "watchtower": {
+      "base": "assets/buildings/watchtower/base.png",
+      "width": 64,
+      "anchorX": 0.48,
+      "anchorY": 0.85,
+      "shadowRx": 34,
+      "shadowRy": 16,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/watchtower/shadow.png",
+      "shadowBox": {
+        "x": -0.4657,
+        "y": -0.3086,
+        "w": 1.5429,
+        "h": 0.6381
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/watchtower/dirt.png",
+      "dirtBox": {
+        "x": -0.5038,
+        "y": 0.0152,
+        "w": 1.1143,
+        "h": 0.2857
+      },
+      "frameGroup": "tower"
+    },
+    "farm": {
+      "base": "assets/buildings/farm/base.png",
+      "width": 130,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 53,
+      "shadowRy": 25,
+      "smoke": [
+        {
+          "x": 0.579,
+          "y": 0.034
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/farm/shadow.png",
+      "shadowBox": {
+        "x": -0.5092,
+        "y": -0.1354,
+        "w": 1.1754,
+        "h": 0.3262
+      },
+      "yard": "large",
+      "dirt": "assets/buildings/farm/dirt.png",
+      "dirtBox": {
+        "x": -0.5523,
+        "y": -0.0862,
+        "w": 1.1385,
+        "h": 0.2708
+      },
+      "frameGroup": "homestead"
+    },
+    "pigfarm": {
+      "base": "assets/buildings/pigfarm/base.png",
+      "width": 128,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 52,
+      "shadowRy": 24,
+      "smoke": [
+        {
+          "x": 0.637,
+          "y": 0.034
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/pigfarm/shadow.png",
+      "shadowBox": {
+        "x": -0.5175,
+        "y": -0.1425,
+        "w": 1.2,
+        "h": 0.3375
+      },
+      "yard": "large",
+      "dirt": "assets/buildings/pigfarm/dirt.png",
+      "dirtBox": {
+        "x": -0.555,
+        "y": -0.08,
+        "w": 1.1187,
+        "h": 0.2625
+      },
+      "frameGroup": "homestead"
+    },
+    "donkeyfarm": {
+      "base": "assets/buildings/donkeyfarm/base.png",
+      "width": 128,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 52,
+      "shadowRy": 24,
+      "smoke": [
+        {
+          "x": 0.655,
+          "y": 0.081
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/donkeyfarm/shadow.png",
+      "shadowBox": {
+        "x": -0.5175,
+        "y": -0.13,
+        "w": 1.2813,
+        "h": 0.325
+      },
+      "yard": "large",
+      "dirt": "assets/buildings/donkeyfarm/dirt.png",
+      "dirtBox": {
+        "x": -0.5613,
+        "y": -0.055,
+        "w": 1.1062,
+        "h": 0.2375
+      },
+      "frameGroup": "homestead"
+    },
+    "fortress": {
+      "base": "assets/buildings/fortress/base.png",
+      "width": 144,
+      "anchorX": 0.49,
+      "anchorY": 0.74,
+      "shadowRx": 58,
+      "shadowRy": 27,
+      "smoke": [
+        {
+          "x": 0.332,
+          "y": 0.105
+        }
+      ],
+      "animations": [],
+      "shadow": "assets/buildings/fortress/shadow.png",
+      "shadowBox": {
+        "x": -0.5189,
+        "y": -0.1189,
+        "w": 1.25,
+        "h": 0.3111
+      },
+      "yard": "large",
+      "dirt": "assets/buildings/fortress/dirt.png",
+      "dirtBox": {
+        "x": -0.5522,
+        "y": -0.0522,
+        "w": 1.1056,
+        "h": 0.2389
+      },
+      "frameGroup": "homestead"
+    },
+    "coal_mine": {
+      "base": "assets/buildings/coal_mine/base.png",
+      "width": 96,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 39,
+      "shadowRy": 18,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/coal_mine/shadow.png",
+      "shadowBox": {
+        "x": -0.53,
+        "y": -0.1217,
+        "w": 1.1917,
+        "h": 0.3417
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/coal_mine/dirt.png",
+      "dirtBox": {
+        "x": -0.555,
+        "y": -0.0717,
+        "w": 1.1417,
+        "h": 0.25
+      },
+      "frameGroup": "mine"
+    },
+    "iron_mine": {
+      "base": "assets/buildings/iron_mine/base.png",
+      "width": 96,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 39,
+      "shadowRy": 18,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/iron_mine/shadow.png",
+      "shadowBox": {
+        "x": -0.53,
+        "y": -0.1383,
+        "w": 1.1917,
+        "h": 0.3583
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/iron_mine/dirt.png",
+      "dirtBox": {
+        "x": -0.5383,
+        "y": -0.0633,
+        "w": 1.1083,
+        "h": 0.2417
+      },
+      "frameGroup": "mine"
+    },
+    "gold_mine": {
+      "base": "assets/buildings/gold_mine/base.png",
+      "width": 96,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 39,
+      "shadowRy": 18,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/gold_mine/shadow.png",
+      "shadowBox": {
+        "x": -0.53,
+        "y": -0.1217,
+        "w": 1.1917,
+        "h": 0.3417
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/gold_mine/dirt.png",
+      "dirtBox": {
+        "x": -0.53,
+        "y": -0.0467,
+        "w": 1.1083,
+        "h": 0.225
+      },
+      "frameGroup": "mine"
+    },
+    "granite_mine": {
+      "base": "assets/buildings/granite_mine/base.png",
+      "width": 96,
+      "anchorX": 0.48,
+      "anchorY": 0.73,
+      "shadowRx": 39,
+      "shadowRy": 18,
+      "smoke": [],
+      "animations": [],
+      "shadow": "assets/buildings/granite_mine/shadow.png",
+      "shadowBox": {
+        "x": -0.53,
+        "y": -0.13,
+        "w": 1.2583,
+        "h": 0.35
+      },
+      "yard": "small",
+      "dirt": "assets/buildings/granite_mine/dirt.png",
+      "dirtBox": {
+        "x": -0.5467,
+        "y": -0.0633,
+        "w": 1.1333,
+        "h": 0.25
+      },
+      "frameGroup": "mine"
+    }
+  },
+  "construction": {
+    "stage0": "assets/construction/stage0_site.png",
+    "cottage": [
+      "assets/construction/cottage_stage1.png",
+      "assets/construction/cottage_stage2.png",
+      "assets/construction/cottage_stage3.png"
+    ],
+    "guildhall": [
+      "assets/construction/guildhall_stage1.png",
+      "assets/construction/guildhall_stage2.png",
+      "assets/construction/guildhall_stage3.png"
+    ],
+    "tower": [
+      "assets/construction/tower_stage1.png",
+      "assets/construction/tower_stage2.png",
+      "assets/construction/tower_stage3.png"
+    ],
+    "homestead": [
+      "assets/construction/homestead_stage1.png",
+      "assets/construction/homestead_stage2.png",
+      "assets/construction/homestead_stage3.png"
+    ],
+    "mine": [
+      "assets/construction/mine_stage1.png",
+      "assets/construction/mine_stage2.png",
+      "assets/construction/mine_stage3.png"
+    ]
+  }
+}

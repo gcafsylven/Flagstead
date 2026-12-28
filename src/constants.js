@@ -2,7 +2,7 @@
 
 export const TILE_W = 56;
 export const TILE_H = 30;
-export const ELEV_SCALE = 6.5;
+export const ELEV_SCALE = 11.5;
 
 export const TERRAIN = {
   WATER: 0,
@@ -342,7 +342,7 @@ export const BUILDING_DEFS = {
     cost: { plank: 2, stone: 0 },
     buildTime: 9,
     worker: 'fisher',
-    workRadius: 11,
+    workRadius: 22,
     cycleTime: 8.0,
     dutyCooldown: 11.5,
     outputs: { [GOODS.FISH]: 1 },
@@ -357,7 +357,7 @@ export const BUILDING_DEFS = {
     cost: { plank: 2, stone: 0 },
     buildTime: 9,
     worker: 'hunter',
-    workRadius: 16,
+    workRadius: 18,
     cycleTime: 10.5,
     dutyCooldown: 13.0,
     outputs: { [GOODS.MEAT]: 1 },

@@ -1,0 +1,30 @@
+/* ===== Bottom build bar ===== */
+#build-bar {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+  display: flex; gap: 8px; padding: 8px 10px; z-index: 30;
+  background: linear-gradient(#6b4a2a, #4a3119); border: 2px solid #2b1c0e; border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,220,160,.35);
+}
+.build-bar-btn {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px;
+  padding: 6px 12px; cursor: pointer; font-weight: 700; color: #fff0c8;
+  background: linear-gradient(#8a6238, #5e4120); border: 2px solid #2b1c0e; border-radius: 10px;
+}
+.build-bar-btn:hover { filter: brightness(1.15); }
+.build-bar-btn.active { background: linear-gradient(#d9a441, #a8761f); color: #2b1c0e; }
+.build-bar-btn .bb-icon { font-size: 22px; line-height: 1; }
+.build-bar-btn .bb-lbl { font-size: 12px; letter-spacing: .5px; }
+#build-bar-panel {
+  position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
+  z-index: 31; max-width: min(760px, 94vw); max-height: 60vh; overflow: auto; padding: 10px 12px;
+}
+#build-bar-panel.hidden, #place-banner.hidden { display: none; }
+#build-bar-panel .bbp-title { font-weight: 800; color: #fff0c8; margin-bottom: 6px; }
+#build-bar-panel .bbp-cost { font-size: 11px; color: #fff0c8; text-align: center; }
+#place-banner {
+  position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: 31;
+  background: rgba(40,28,14,.9); color: #fff0c8; padding: 8px 16px; border-radius: 10px;
+  border: 2px solid #2b1c0e; font-size: 14px;
+}
+#place-banner .dot-g { color: #5be86a; font-weight: 800; }
+

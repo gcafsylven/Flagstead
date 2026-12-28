@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Settlers II: Roads of Empire</title>
-  <link rel="stylesheet" href="style.css?v=14" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="game-root">
@@ -44,7 +44,7 @@
 
     <!-- Road Mode Banner -->
     <div id="road-banner" class="hidden">
-      <span>🛤 <strong>Road Mode:</strong> Click a destination flag or valid land tile to lay a road. Right-click or press <kbd>Esc</kbd> to finish.</span>
+      <span id="road-banner-text">🛤 <strong>Road Mode:</strong> Click a destination flag or valid land tile to lay a road. Right-click or press <kbd>Esc</kbd> to finish.</span>
       <button class="mini-btn danger" id="btn-cancel-road">Cancel</button>
     </div>
 
@@ -85,6 +85,6 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js?v=12"></script>
+  <script type="module" src="src/main.js"></script>
 </body>
 </html>

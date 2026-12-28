@@ -1,0 +1,858 @@
+{
+  "version": 2,
+  "notes": "Decoupled v2 artwork manifest for HD PNG terrain textures, roads, ground yard decals, soft forest-moss shadows, FX, build-site markers, nature props, and human sprites.",
+  "terrain": {
+    "grass": {
+      "base": "assets/terrain/grass.png",
+      "tileScale": 0.36
+    },
+    "sand": {
+      "base": "assets/terrain/sand_tex.png",
+      "tileScale": 0.5
+    },
+    "rock": {
+      "base": "assets/terrain/rock_tex.png",
+      "tileScale": 0.5
+    }
+  },
+  "ground": {
+    "yard_small": {
+      "base": "assets/ground/yard_small.png"
+    },
+    "yard_medium": {
+      "base": "assets/ground/yard_medium.png"
+    },
+    "yard_large": {
+      "base": "assets/ground/yard_large.png"
+    }
+  },
+  "shadows": {
+    "unit": {
+      "base": "assets/shadows/shadow_unit.png",
+      "anchorX": 0.48,
+      "anchorY": 0.5
+    },
+    "canopy": {
+      "base": "assets/shadows/shadow_canopy.png",
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "ground": {
+      "base": "assets/shadows/shadow_ground.png",
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "flag": {
+      "base": "assets/shadows/shadow_flag.png",
+      "width": 36,
+      "height": 22,
+      "anchorX": 0.222,
+      "anchorY": 0.318
+    }
+  },
+  "fx": {
+    "smoke_puff": {
+      "base": "assets/fx/smoke_puff.png"
+    },
+    "hover_ring": {
+      "base": "assets/fx/hover_ring.png"
+    },
+    "hover_ring_road": {
+      "base": "assets/fx/hover_ring_road.png"
+    }
+  },
+  "sites": {
+    "flag": {
+      "base": "assets/sites/site_flag.png",
+      "width": 20,
+      "anchorX": 0.42,
+      "anchorY": 0.79
+    },
+    "small": {
+      "base": "assets/sites/site_small.png",
+      "width": 29,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    },
+    "medium": {
+      "base": "assets/sites/site_medium.png",
+      "width": 33,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    },
+    "large": {
+      "base": "assets/sites/site_large.png",
+      "width": 38,
+      "anchorX": 0.5,
+      "anchorY": 0.76
+    },
+    "mine_0": {
+      "base": "assets/sites/site_mine_0.png",
+      "width": 31,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    },
+    "mine_1": {
+      "base": "assets/sites/site_mine_1.png",
+      "width": 31,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    },
+    "mine_2": {
+      "base": "assets/sites/site_mine_2.png",
+      "width": 31,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    },
+    "mine_3": {
+      "base": "assets/sites/site_mine_3.png",
+      "width": 31,
+      "anchorX": 0.5,
+      "anchorY": 0.74
+    }
+  },
+  "nature": {
+    "tree_oak": {
+      "base": "assets/nature/tree_oak.png",
+      "width": 52,
+      "anchorX": 0.5,
+      "anchorY": 0.92,
+      "shadowRx": 14,
+      "shadowRy": 6,
+      "animations": [],
+      "windStrip": "assets/nature/tree_oak_wind_strip.png",
+      "windFrames": 12,
+      "windPadX": 8,
+      "windPadTop": 6
+    },
+    "tree_pine": {
+      "base": "assets/nature/tree_pine.png",
+      "width": 44,
+      "anchorX": 0.5,
+      "anchorY": 0.94,
+      "shadowRx": 12.5,
+      "shadowRy": 5.5,
+      "animations": [],
+      "windStrip": "assets/nature/tree_pine_wind_strip.png",
+      "windFrames": 12,
+      "windPadX": 8,
+      "windPadTop": 6
+    },
+    "tree_birch": {
+      "base": "assets/nature/tree_birch.png",
+      "width": 48,
+      "anchorX": 0.5,
+      "anchorY": 0.92,
+      "shadowRx": 13,
+      "shadowRy": 5.5,
+      "animations": [],
+      "windStrip": "assets/nature/tree_birch_wind_strip.png",
+      "windFrames": 12,
+      "windPadX": 8,
+      "windPadTop": 6
+    },
+    "tree_autumn": {
+      "base": "assets/nature/tree_autumn.png",
+      "width": 50,
+      "anchorX": 0.5,
+      "anchorY": 0.92,
+      "shadowRx": 14,
+      "shadowRy": 6,
+      "animations": [],
+      "windStrip": "assets/nature/tree_autumn_wind_strip.png",
+      "windFrames": 12,
+      "windPadX": 8,
+      "windPadTop": 6
+    },
+    "tree_palm": {
+      "base": "assets/nature/tree_palm.png",
+      "width": 48,
+      "anchorX": 0.48,
+      "anchorY": 0.92,
+      "shadowRx": 12,
+      "shadowRy": 5,
+      "animations": [],
+      "windStrip": "assets/nature/tree_palm_wind_strip.png",
+      "windFrames": 12,
+      "windPadX": 8,
+      "windPadTop": 6
+    },
+    "granite": {
+      "base": "assets/nature/granite.png",
+      "width": 38,
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "shadowRx": 15,
+      "shadowRy": 6.5,
+      "animations": []
+    },
+    "bush": {
+      "base": "assets/nature/bush.png",
+      "width": 24,
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "shadowRx": 11,
+      "shadowRy": 4.8
+    },
+    "berries": {
+      "base": "assets/nature/berries.png",
+      "width": 24,
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "shadowRx": 11,
+      "shadowRy": 4.8
+    },
+    "pebbles": {
+      "base": "assets/nature/pebbles.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "shadowRx": 9,
+      "shadowRy": 4
+    },
+    "cairn": {
+      "base": "assets/nature/cairn.png",
+      "width": 20,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "shadowRx": 8,
+      "shadowRy": 3.5
+    },
+    "stump": {
+      "base": "assets/nature/stump.png",
+      "width": 20,
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "shadowRx": 8.5,
+      "shadowRy": 3.8
+    },
+    "fallen_log": {
+      "base": "assets/nature/fallen_log.png",
+      "width": 28,
+      "anchorX": 0.5,
+      "anchorY": 0.74,
+      "shadowRx": 12,
+      "shadowRy": 4.2
+    },
+    "flowers": {
+      "base": "assets/nature/flowers.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.8,
+      "shadowRx": 0,
+      "shadowRy": 0,
+      "sway": true
+    },
+    "mushrooms": {
+      "base": "assets/nature/mushrooms.png",
+      "width": 18,
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "shadowRx": 7,
+      "shadowRy": 3
+    },
+    "ferns": {
+      "base": "assets/nature/ferns.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "shadowRx": 8,
+      "shadowRy": 3.2,
+      "sway": true
+    },
+    "reeds": {
+      "base": "assets/nature/reeds.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.88,
+      "shadowRx": 7,
+      "shadowRy": 3,
+      "sway": true
+    },
+    "ruins": {
+      "base": "assets/nature/ruins.png",
+      "width": 32,
+      "anchorX": 0.5,
+      "anchorY": 0.82,
+      "shadowRx": 14,
+      "shadowRy": 5.8
+    },
+    "milestone": {
+      "base": "assets/nature/milestone.png",
+      "width": 17,
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "shadowRx": 7,
+      "shadowRy": 3
+    },
+    "bones": {
+      "base": "assets/nature/bones.png",
+      "width": 24,
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "shadowRx": 10,
+      "shadowRy": 4
+    },
+    "cactus": {
+      "base": "assets/nature/cactus.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.86,
+      "shadowRx": 8,
+      "shadowRy": 3.5
+    },
+    "driftwood": {
+      "base": "assets/nature/driftwood.png",
+      "width": 26,
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "shadowRx": 10,
+      "shadowRy": 3.6
+    },
+    "lilypads": {
+      "base": "assets/nature/lilypads.png",
+      "width": 22,
+      "anchorX": 0.5,
+      "anchorY": 0.65,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "border_stone_blue": {
+      "base": "assets/nature/border_stone_blue.png",
+      "width": 14,
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "shadowRx": 5.5,
+      "shadowRy": 2.6
+    },
+    "border_stone_red": {
+      "base": "assets/nature/border_stone_red.png",
+      "width": 14,
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "shadowRx": 5.5,
+      "shadowRy": 2.6
+    }
+  },
+  "resources": {
+    "wood": {
+      "base": "assets/resources/wood.png"
+    },
+    "plank": {
+      "base": "assets/resources/plank.png"
+    },
+    "stone": {
+      "base": "assets/resources/stone.png"
+    },
+    "grain": {
+      "base": "assets/resources/grain.png"
+    },
+    "flour": {
+      "base": "assets/resources/flour.png"
+    },
+    "water": {
+      "base": "assets/resources/water.png"
+    },
+    "bread": {
+      "base": "assets/resources/bread.png"
+    },
+    "meal": {
+      "base": "assets/resources/meal.png"
+    },
+    "fish": {
+      "base": "assets/resources/fish.png"
+    },
+    "pig": {
+      "base": "assets/resources/pig.png"
+    },
+    "meat": {
+      "base": "assets/resources/meat.png"
+    },
+    "coal": {
+      "base": "assets/resources/coal.png"
+    },
+    "iron_ore": {
+      "base": "assets/resources/iron_ore.png"
+    },
+    "gold_ore": {
+      "base": "assets/resources/gold_ore.png"
+    },
+    "iron": {
+      "base": "assets/resources/iron.png"
+    },
+    "gold": {
+      "base": "assets/resources/gold.png"
+    },
+    "sword": {
+      "base": "assets/resources/sword.png"
+    },
+    "shield": {
+      "base": "assets/resources/shield.png"
+    },
+    "beer": {
+      "base": "assets/resources/beer.png"
+    },
+    "donkey": {
+      "base": "assets/resources/donkey.png"
+    },
+    "tool_axe": {
+      "base": "assets/resources/tool_axe.png"
+    },
+    "tool_saw": {
+      "base": "assets/resources/tool_saw.png"
+    },
+    "tool_pickaxe": {
+      "base": "assets/resources/tool_pickaxe.png"
+    },
+    "tool_hammer": {
+      "base": "assets/resources/tool_hammer.png"
+    },
+    "tool_scythe": {
+      "base": "assets/resources/tool_scythe.png"
+    },
+    "tool_shovel": {
+      "base": "assets/resources/tool_shovel.png"
+    },
+    "tool_rod": {
+      "base": "assets/resources/tool_rod.png"
+    },
+    "tool_bow": {
+      "base": "assets/resources/tool_bow.png"
+    },
+    "tool_cleaver": {
+      "base": "assets/resources/tool_cleaver.png"
+    },
+    "tool_rolling_pin": {
+      "base": "assets/resources/tool_rolling_pin.png"
+    },
+    "tool_tongs": {
+      "base": "assets/resources/tool_tongs.png"
+    }
+  },
+  "humans": {
+    "villager": {
+      "base": "assets/humans/villager.png",
+      "walkStrip": "assets/humans/villager_walk_strip.png",
+      "frames": 8,
+      "idleFrame": 2,
+      "stridePx": 20,
+      "carryStrip": "assets/humans/villager_carry_strip.png",
+      "carryArmStrip": "assets/humans/villager_carry_arm_strip.png",
+      "carryFrames": 8,
+      "chopStrip": "assets/humans/villager_chop_strip.png",
+      "mineStrip": "assets/humans/villager_mine_strip.png",
+      "buildStrip": "assets/humans/villager_build_strip.png",
+      "workFrames": 6,
+      "height": 25,
+      "anchorX": 0.5,
+      "anchorY": 0.94,
+      "animations": [],
+      "walkTunic": "assets/humans/villager_walk_tunic.png",
+      "carryTunic": "assets/humans/villager_carry_tunic.png",
+      "carryArmTunic": "assets/humans/villager_carry_arm_tunic.png",
+      "chopTunic": "assets/humans/villager_chop_tunic.png",
+      "mineTunic": "assets/humans/villager_mine_tunic.png",
+      "buildTunic": "assets/humans/villager_build_tunic.png",
+      "headAnchors": {
+        "walk": [
+          {
+            "x": 0.494,
+            "y": 0.1333,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1458,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1249,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1166,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1333,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1458,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1249,
+            "rot": 0.0074
+          },
+          {
+            "x": 0.494,
+            "y": 0.1166,
+            "rot": 0.0074
+          }
+        ],
+        "carry": [
+          {
+            "x": 0.4421,
+            "y": 0.137,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1495,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1287,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1203,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.137,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1495,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1287,
+            "rot": 0.0157
+          },
+          {
+            "x": 0.4421,
+            "y": 0.1203,
+            "rot": 0.0157
+          }
+        ],
+        "chop": [
+          {
+            "x": 0.4456,
+            "y": 0.2661,
+            "rot": 0.014
+          },
+          {
+            "x": 0.3697,
+            "y": 0.2596,
+            "rot": -0.0209
+          },
+          {
+            "x": 0.3247,
+            "y": 0.2617,
+            "rot": -0.0419
+          },
+          {
+            "x": 0.4908,
+            "y": 0.2671,
+            "rot": 0.0349
+          },
+          {
+            "x": 0.5785,
+            "y": 0.3065,
+            "rot": 0.0768
+          },
+          {
+            "x": 0.4908,
+            "y": 0.2745,
+            "rot": 0.0349
+          }
+        ],
+        "mine": [
+          {
+            "x": 0.4617,
+            "y": 0.271,
+            "rot": 0.0262
+          },
+          {
+            "x": 0.3533,
+            "y": 0.2649,
+            "rot": -0.0349
+          },
+          {
+            "x": 0.2999,
+            "y": 0.2661,
+            "rot": -0.0654
+          },
+          {
+            "x": 0.5229,
+            "y": 0.2799,
+            "rot": 0.0611
+          },
+          {
+            "x": 0.6109,
+            "y": 0.3284,
+            "rot": 0.1134
+          },
+          {
+            "x": 0.5077,
+            "y": 0.2808,
+            "rot": 0.0524
+          }
+        ],
+        "build": [
+          {
+            "x": 0.4469,
+            "y": 0.2625,
+            "rot": 0.0209
+          },
+          {
+            "x": 0.3993,
+            "y": 0.258,
+            "rot": -0.0105
+          },
+          {
+            "x": 0.3756,
+            "y": 0.2591,
+            "rot": -0.0262
+          },
+          {
+            "x": 0.4785,
+            "y": 0.269,
+            "rot": 0.0419
+          },
+          {
+            "x": 0.5253,
+            "y": 0.2839,
+            "rot": 0.0733
+          },
+          {
+            "x": 0.4627,
+            "y": 0.2673,
+            "rot": 0.0314
+          }
+        ]
+      }
+    },
+    "soldier": {
+      "base": "assets/humans/soldier.png",
+      "height": 27,
+      "anchorX": 0.5,
+      "anchorY": 0.94,
+      "animations": []
+    }
+  },
+  "flags": {
+    "blue": {
+      "base": "assets/flags/flag_blue.png",
+      "strip": "assets/flags/flag_blue_strip.png",
+      "frames": 6,
+      "fps": 6.5,
+      "height": 34,
+      "anchorX": 0.355,
+      "anchorY": 0.789
+    },
+    "red": {
+      "base": "assets/flags/flag_red.png",
+      "strip": "assets/flags/flag_red_strip.png",
+      "frames": 6,
+      "fps": 6.5,
+      "height": 34,
+      "anchorX": 0.355,
+      "anchorY": 0.789
+    }
+  },
+  "roads": {
+    "gravel_tex": "assets/roads/gravel_road_tex.png",
+    "stone_tex": "assets/roads/stone_road_tex.png",
+    "verge_tex": "assets/roads/road_verge_tex.png",
+    "stamp_dirt": "assets/roads/road_stamp_dirt.png",
+    "stamp_stone": "assets/roads/road_stamp_stone.png"
+  },
+  "animals": {
+    "donkey": {
+      "strip": "assets/animals/donkey_strip.png",
+      "frames": 4,
+      "width": 25,
+      "anchorX": 0.5,
+      "anchorY": 0.88
+    },
+    "deer": {
+      "strip": "assets/animals/deer_strip.png",
+      "frames": 8,
+      "stridePx": 20,
+      "idleStrip": "assets/animals/deer_idle_strip.png",
+      "idleFrames": 6,
+      "grazeStrip": "assets/animals/deer_graze_strip.png",
+      "grazeFrames": 6,
+      "grazeAnchorY": 0.897,
+      "width": 31,
+      "anchorX": 0.5,
+      "anchorY": 0.906
+    },
+    "stag": {
+      "strip": "assets/animals/stag_strip.png",
+      "frames": 8,
+      "stridePx": 22,
+      "idleStrip": "assets/animals/stag_idle_strip.png",
+      "idleFrames": 6,
+      "grazeStrip": "assets/animals/stag_graze_strip.png",
+      "grazeFrames": 6,
+      "grazeAnchorY": 0.899,
+      "width": 35,
+      "anchorX": 0.5,
+      "anchorY": 0.911
+    },
+    "rabbit": {
+      "strip": "assets/animals/rabbit_strip.png",
+      "frames": 8,
+      "idleStrip": "assets/animals/rabbit_idle_strip.png",
+      "idleFrames": 6,
+      "width": 20,
+      "anchorX": 0.5,
+      "anchorY": 0.918
+    },
+    "fox": {
+      "strip": "assets/animals/fox_strip.png",
+      "frames": 8,
+      "stridePx": 18,
+      "idleStrip": "assets/animals/fox_idle_strip.png",
+      "idleFrames": 6,
+      "width": 28,
+      "anchorX": 0.5,
+      "anchorY": 0.89
+    },
+    "boar": {
+      "strip": "assets/animals/boar_strip.png",
+      "frames": 8,
+      "stridePx": 16,
+      "idleStrip": "assets/animals/boar_idle_strip.png",
+      "idleFrames": 6,
+      "width": 29,
+      "anchorX": 0.5,
+      "anchorY": 0.89
+    },
+    "sheep": {
+      "strip": "assets/animals/sheep_strip.png",
+      "frames": 8,
+      "stridePx": 14,
+      "idleStrip": "assets/animals/sheep_idle_strip.png",
+      "idleFrames": 6,
+      "grazeStrip": "assets/animals/sheep_graze_strip.png",
+      "grazeFrames": 6,
+      "grazeAnchorY": 0.89,
+      "width": 27,
+      "anchorX": 0.5,
+      "anchorY": 0.89
+    },
+    "duck": {
+      "strip": "assets/animals/duck_strip.png",
+      "frames": 8,
+      "width": 21,
+      "anchorX": 0.5,
+      "anchorY": 0.793
+    },
+    "swan": {
+      "strip": "assets/animals/swan_strip.png",
+      "frames": 8,
+      "width": 27,
+      "anchorX": 0.5,
+      "anchorY": 0.792
+    },
+    "frog": {
+      "strip": "assets/animals/frog_strip.png",
+      "frames": 8,
+      "idleStrip": "assets/animals/frog_idle_strip.png",
+      "idleFrames": 6,
+      "width": 17,
+      "anchorX": 0.5,
+      "anchorY": 0.915
+    },
+    "butterfly": {
+      "strip": "assets/animals/butterfly_strip.png",
+      "frames": 8,
+      "width": 17,
+      "anchorX": 0.5,
+      "anchorY": 0.5
+    },
+    "bird": {
+      "strip": "assets/animals/bird_strip.png",
+      "frames": 8,
+      "width": 23,
+      "anchorX": 0.5,
+      "anchorY": 0.466
+    },
+    "seagull": {
+      "strip": "assets/animals/seagull_strip.png",
+      "frames": 12,
+      "width": 28,
+      "anchorX": 0.5,
+      "anchorY": 0.467
+    },
+    "eagle": {
+      "strip": "assets/animals/eagle_strip.png",
+      "frames": 12,
+      "width": 40,
+      "anchorX": 0.5,
+      "anchorY": 0.466
+    }
+  },
+  "hats": {
+    "straw": {
+      "base": "assets/humans/hats/hat_straw.png",
+      "anchorX": 0.5,
+      "anchorY": 0.65,
+      "width": 22
+    },
+    "builder": {
+      "base": "assets/humans/hats/hat_builder.png",
+      "anchorX": 0.46,
+      "anchorY": 0.65,
+      "width": 19
+    },
+    "woodsman": {
+      "base": "assets/humans/hats/hat_woodsman.png",
+      "anchorX": 0.5,
+      "anchorY": 0.66,
+      "width": 21
+    },
+    "miner": {
+      "base": "assets/humans/hats/hat_miner.png",
+      "anchorX": 0.48,
+      "anchorY": 0.65,
+      "width": 19
+    },
+    "baker": {
+      "base": "assets/humans/hats/hat_baker.png",
+      "anchorX": 0.5,
+      "anchorY": 0.66,
+      "width": 20
+    },
+    "smith": {
+      "base": "assets/humans/hats/hat_smith.png",
+      "anchorX": 0.5,
+      "anchorY": 0.65,
+      "width": 19
+    },
+    "fisher": {
+      "base": "assets/humans/hats/hat_fisher.png",
+      "anchorX": 0.52,
+      "anchorY": 0.65,
+      "width": 21
+    },
+    "scholar": {
+      "base": "assets/humans/hats/hat_scholar.png",
+      "anchorX": 0.5,
+      "anchorY": 0.65,
+      "width": 21
+    },
+    "kerchief": {
+      "base": "assets/humans/hats/hat_kerchief.png",
+      "anchorX": 0.52,
+      "anchorY": 0.64,
+      "width": 19
+    }
+  }
+}

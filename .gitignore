@@ -2,3 +2,6 @@ dist/
 *.dmg
 .DS_Store
 node_modules/
+assets/_staging/*
+!assets/_staging/.gitkeep
+images to import/

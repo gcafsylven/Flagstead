@@ -1,19 +1,23 @@
+// World camera transforms, vertex picking, and layered scene orchestration.
+// Terrain, roads, and effects/minimap live in src/render/*.js.
+
 import {
+  BUILDING_DEFS,
   ELEV_SCALE,
   FACTION,
   FACTION_INFO,
   OBJECT_TYPE,
   SITE_TYPE,
-  TERRAIN,
   TILE_H,
   TILE_W,
   getMineRichnessLevel,
-  getNeighbors,
   gridToWorld,
 } from './constants.js';
 import { isTree, isWaterTerrain } from './mapGen.js';
+import { getBuildingDoorOffset, drawPngBuildingGhost } from './buildingSprites.js';
 import {
   drawBuilding,
+  drawBuildingArchitecture,
   drawBush,
   drawFlag,
   drawGranite,
@@ -25,26 +29,13 @@ import {
   drawWaterFish,
   drawWheat,
   drawWildlife,
-} from './sprites.js?v=12';
+} from './sprites.js';
+import { drawFxSprite } from './worldSprites.js';
+import { renderSmoothTerrain, renderTerritoryBorders } from './render/terrainRenderer.js';
+import { renderRoadPreview, renderRoads } from './render/roadRenderer.js';
+import { renderEffects, renderMinimap } from './render/effectsAndMinimap.js';
 
-// Base RGB colors for each biome terrain type (rich natural Settlers II palette)
-const TERRAIN_RGB = {
-  [TERRAIN.WATER]:      [44, 126, 184],
-  [TERRAIN.DEEP_WATER]: [22, 72, 132],
-  [TERRAIN.SAND]:       [216, 196, 138],
-  [TERRAIN.GRASS]:      [96, 152, 64],
-  [TERRAIN.MEADOW]:     [116, 170, 72],
-  [TERRAIN.MOUNTAIN]:   [134, 126, 118],
-  [TERRAIN.SNOW]:       [236, 242, 248],
-  [TERRAIN.SWAMP]:      [72, 102, 68],
-  [TERRAIN.DESERT]:     [222, 188, 114],
-  [TERRAIN.DRYLAND]:    [164, 150, 90],
-  [TERRAIN.HIGHLAND]:   [82, 124, 68],
-};
-
-function clamp255(v) {
-  return v < 0 ? 0 : v > 255 ? 255 : v | 0;
-}
+export { renderMinimap };
 
 export function getInterpolatedWorldPos(map, fx, fy) {
   const x0 = Math.max(0, Math.min(map.width - 1, Math.floor(fx)));
@@ -86,7 +77,24 @@ export function screenToWorld(camera, sx, sy, canvasW, canvasH) {
 }
 
 // Accurate vertex & monumental-building picking accounting for terrain elevation!
-export function pickVertex(state, camera, sx, sy, canvasW, canvasH) {
+const placementGlow = {};
+function getPlacementGlow(ok) {
+  if (placementGlow[ok]) return placementGlow[ok];
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const rg = g.createRadialGradient(32, 32, 2, 32, 32, 32);
+  const rgb = ok ? '90, 240, 110' : '240, 70, 60';
+  rg.addColorStop(0, `rgba(${rgb}, ${ok ? 0.3 : 0.1})`);
+  rg.addColorStop(0.6, `rgba(${rgb}, ${ok ? 0.18 : 0.06})`);
+  rg.addColorStop(1, `rgba(${rgb}, 0)`);
+  g.fillStyle = rg;
+  g.fillRect(0, 0, 64, 64);
+  placementGlow[ok] = c;
+  return c;
+}
+
+export function pickVertex(state, camera, sx, sy, canvasW, canvasH, preferGround = false) {
   const { map } = state;
   const { wx, wy } = screenToWorld(camera, sx, sy, canvasW, canvasH);
 
@@ -97,7 +105,7 @@ export function pickVertex(state, camera, sx, sy, canvasW, canvasH) {
   let bestScore = (TILE_W * 0.64) ** 2;
 
   const minY = Math.max(0, approxY - 3);
-  const maxY = Math.min(map.height - 1, approxY + 6);
+  const maxY = Math.min(map.height - 1, approxY + 9);
   const minX = Math.max(0, approxX - 4);
   const maxX = Math.min(map.width - 1, approxX + 4);
 
@@ -118,8 +126,8 @@ export function pickVertex(state, camera, sx, sy, canvasW, canvasH) {
     }
   }
 
-  // If click wasn't directly on a flag/vertex, also check monumental building silhouettes!
-  if (!best || !state.flagAt.has(best.idx)) {
+  // If click wasn't directly on a flag or road vertex, also check monumental building silhouettes!
+  if (!preferGround && (!best || (!state.flagAt.has(best.idx) && !(state.roadVertexCount.get(best.idx) > 0)))) {
     let bldBest = best;
     let bldScore = best ? bestScore : (TILE_W * 1.38) ** 2;
     for (let y = minY; y <= maxY; y++) {
@@ -166,39 +174,44 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
   const startX = Math.max(0, Math.floor(minWx / TILE_W) - 2);
   const endX = Math.min(map.width - 2, Math.ceil(maxWx / TILE_W) + 2);
   const startY = Math.max(0, Math.floor(minWy / TILE_H) - 2);
-  const endY = Math.min(map.height - 2, Math.ceil((maxWy + 14 * ELEV_SCALE) / TILE_H) + 3);
+  const endY = Math.min(map.height - 2, Math.ceil((maxWy + 15 * ELEV_SCALE) / TILE_H) + 3);
 
-  // 1. RENDER SUNLIT TRIANGULAR TERRAIN MESH (Classic Settlers II Gouraud Relief!)
-  for (let y = startY; y <= endY; y++) {
-    const isOdd = (y & 1) === 1;
-    for (let x = startX; x <= endX; x++) {
-      if (!isOdd) {
-        // Downward triangle: (x,y), (x+1,y), (x,y+1)
-        drawTerrainTriangle(ctx, state, x, y, x + 1, y, x, y + 1, time);
-        // Upward triangle: (x+1,y), (x+1,y+1), (x,y+1)
-        drawTerrainTriangle(ctx, state, x + 1, y, x + 1, y + 1, x, y + 1, time);
-      } else {
-        // Downward triangle: (x,y), (x+1,y), (x+1,y+1)
-        drawTerrainTriangle(ctx, state, x, y, x + 1, y, x + 1, y + 1, time);
-        // Upward triangle: (x,y), (x+1,y+1), (x,y+1)
-        drawTerrainTriangle(ctx, state, x, y, x + 1, y + 1, x, y + 1, time);
-      }
-    }
-  }
+  // 1. RENDER SMOOTH ORGANIC TERRAIN (Seamless grass texture + soft biome blends + velvet hill shading!)
+  renderSmoothTerrain(ctx, state, startX, endX, startY, endY, time);
 
   // 2. RENDER TERRITORY BORDER STONES & FRONTIER LINE
   renderTerritoryBorders(ctx, state, startX, endX + 1, startY, endY + 1);
 
-  // 3. RENDER ROADS (Dirt & Upgraded Cobblestone)
-  renderRoads(ctx, state);
+  // 3. RENDER ROADS (100% PNG-Stamped Organic Gravel Paths & Stone Cobble Roads!)
+  renderRoads(ctx, state, camera, canvasW, canvasH, minWx, maxWx, minWy, maxWy);
 
   // 4. RENDER INTERACTIVE ROAD BUILDING PREVIEW
   if (uiState.roadMode && uiState.roadPreviewPath && uiState.roadPreviewPath.length >= 2) {
     renderRoadPreview(ctx, state, uiState.roadPreviewPath, uiState.roadPreviewValid);
   }
 
+  // 5a. PLACEMENT OVERLAY: transparent micro-dots, green = can build here, red = cannot
+  if (uiState.placeType && BUILDING_DEFS[uiState.placeType]) {
+    const pdef = BUILDING_DEFS[uiState.placeType];
+    const gOk = getPlacementGlow(true);
+    const gNo = getPlacementGlow(false);
+    const gw = TILE_W * 1.45;
+    const gh = TILE_H * 1.9;
+    for (let y = startY; y <= endY + 1; y++) {
+      for (let x = startX; x <= endX + 1; x++) {
+        if (!map.inBounds(x, y)) continue;
+        const i = map.idx(x, y);
+        if (map.owner[i] !== FACTION.PLAYER || isWaterTerrain(map.terrain[i])) continue;
+        const site = map.siteCache[i];
+        const ok = pdef.size === SITE_TYPE.MINE ? site === SITE_TYPE.MINE : site >= pdef.size && site <= SITE_TYPE.LARGE;
+        const pos = gridToWorld(x, y, map.elevation[i]);
+        ctx.drawImage(ok ? gOk : gNo, pos.wx - gw / 2, pos.wy - gh / 2, gw, gh);
+      }
+    }
+  }
+
   // 5. RENDER BUILD SITE INDICATORS (when toggled on)
-  if (uiState.showSites) {
+  if (uiState.showSites && !uiState.placeType) {
     for (let y = startY; y <= endY + 1; y++) {
       for (let x = startX; x <= endX + 1; x++) {
         if (!map.inBounds(x, y)) continue;
@@ -216,15 +229,18 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
     }
   }
 
-  // 6. HOVER VERTEX HIGHLIGHT RING
+  // 6. HOVER VERTEX HIGHLIGHT PNG DECAL
   if (uiState.hoverVertex) {
     const hv = uiState.hoverVertex;
     const pos = gridToWorld(hv.x, hv.y, map.elevation[hv.idx]);
-    ctx.strokeStyle = uiState.roadMode ? '#ffe166' : 'rgba(255, 255, 255, 0.75)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(pos.wx, pos.wy, 13, 6.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    const fxKey = uiState.roadMode ? 'hover_ring_road' : 'hover_ring';
+    if (!drawFxSprite(ctx, fxKey, pos.wx, pos.wy + 0.5, 30, 16, 0.94)) {
+      ctx.strokeStyle = uiState.roadMode ? '#ffe166' : 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(pos.wx, pos.wy, 13, 6.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   // 7. Y-SORTED WORLD OBJECTS (Trees, Granite, Wheat, Signs, Buildings, Flags, Settlers)
@@ -269,9 +285,22 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
     }
   }
 
+  // Doorstep approach lines (building tile -> flag) used to steer workers to the front door
+  const nearBuildings = [];
+  for (const bld of state.buildings.values()) {
+    if (bld.type === 'headquarters') continue;
+    const fl = state.flags.get(bld.flagId);
+    if (!fl) continue;
+    const bp = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
+    if (bp.wx < minWx - 80 || bp.wx > maxWx + 80 || bp.wy < minWy - 80 || bp.wy > maxWy + 120) continue;
+    const fp = gridToWorld(fl.x, fl.y, map.elevation[map.idx(fl.x, fl.y)]);
+    const o = getBuildingDoorOffset(bld.type);
+    nearBuildings.push({ bx: bp.wx, by: bp.wy, fx: fp.wx, fy: fp.wy, dx: fp.wx + o.dx, dy: fp.wy + o.dy });
+  }
+
   // Add visible settlers
   for (const s of state.settlers.values()) {
-    if (s.state === 'inside_building' || s.state === 'child_studying') continue;
+    if (s.state === 'inside_building' || s.state === 'child_studying' || s.exitDelay > 0) continue;
     const gx = Math.round(s.x);
     const gy = Math.round(s.y);
     if (gx < startX - 2 || gx > endX + 3 || gy < startY - 2 || gy > endY + 3) continue;
@@ -298,6 +327,23 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
       const lane = s.role === 'donkey' ? 3.2 : -2.6;
       rWx += lane * 0.75;
       rWy += lane * 0.55;
+    }
+    // Final approach: walk straight from the entrance flag up to the building's front door
+    {
+      for (const b of nearBuildings) {
+        const ex = b.fx - b.bx;
+        const ey = b.fy - b.by;
+        const len2 = ex * ex + ey * ey;
+        const t = ((rWx - b.bx) * ex + (rWy - b.by) * ey) / len2; // 0 at building, 1 at flag
+        if (t < -0.02 || t > 1.02) continue;
+        const px = b.bx + ex * t;
+        const py = b.by + ey * t;
+        if (Math.hypot(rWx - px, rWy - py) > 7) continue;
+        const u = Math.max(0, Math.min(1, 1 - t)); // 0 at flag, 1 at building
+        rWx = b.fx + (b.dx - b.fx) * u;
+        rWy = b.fy + (b.dy - b.fy) * u;
+        break;
+      }
     }
     drawList.push({ sortY: rWy + 4, kind: 'settler', s, wx: rWx, wy: rWy });
   }
@@ -348,6 +394,30 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
     }
   }
 
+  // 7b. GHOST PREVIEW of the building being placed (grey, transparent) on the hovered spot
+  if (uiState.placeType && uiState.hoverVertex && BUILDING_DEFS[uiState.placeType]) {
+    const hv = uiState.hoverVertex;
+    const hi = map.idx(hv.x, hv.y);
+    const pdef = BUILDING_DEFS[uiState.placeType];
+    const s = map.siteCache[hi];
+    const ok = pdef.size === SITE_TYPE.MINE ? s === SITE_TYPE.MINE : s >= pdef.size && s <= SITE_TYPE.LARGE;
+    if (map.owner[hi] === FACTION.PLAYER) {
+      const pos = gridToWorld(hv.x, hv.y, map.elevation[hi]);
+      ctx.save();
+      try {
+        ctx.translate(pos.wx, pos.wy);
+        if (!drawPngBuildingGhost(ctx, uiState.placeType, ok)) {
+          ctx.globalAlpha = ok ? 0.55 : 0.3;
+          ctx.filter = 'grayscale(1) brightness(1.1)';
+          drawBuildingArchitecture(ctx, uiState.placeType, FACTION_INFO[FACTION.PLAYER], time, false, false);
+        }
+      } catch (e) {
+        // ghost preview must never break the render loop
+      }
+      ctx.restore();
+    }
+  }
+
   // 8. VISUAL EFFECTS (Smoke, Sparks, Sword Clash, Promotion Popups)
   renderEffects(ctx, state);
 
@@ -359,360 +429,3 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
   ctx.restore();
 }
 
-function drawTerrainTriangle(ctx, state, x1, y1, x2, y2, x3, y3, time) {
-  const { map } = state;
-  const i1 = map.idx(x1, y1);
-  const i2 = map.idx(x2, y2);
-  const i3 = map.idx(x3, y3);
-
-  const v1 = state.revealAllMap ? 2 : map.explored[i1];
-  const v2 = state.revealAllMap ? 2 : map.explored[i2];
-  const v3 = state.revealAllMap ? 2 : map.explored[i3];
-
-  const p1 = gridToWorld(x1, y1, map.elevation[i1]);
-  const p2 = gridToWorld(x2, y2, map.elevation[i2]);
-  const p3 = gridToWorld(x3, y3, map.elevation[i3]);
-
-  // Fully unexplored Fog of War!
-  if (v1 === 0 && v2 === 0 && v3 === 0) {
-    ctx.fillStyle = '#181c22';
-    ctx.beginPath();
-    ctx.moveTo(p1.wx, p1.wy);
-    ctx.lineTo(p2.wx, p2.wy);
-    ctx.lineTo(p3.wx, p3.wy);
-    ctx.closePath();
-    ctx.fill();
-    return;
-  }
-
-  const t1 = map.terrain[i1];
-  const t2 = map.terrain[i2];
-  const t3 = map.terrain[i3];
-
-  // Blend terrain RGB across the 3 vertices
-  const c1 = TERRAIN_RGB[t1];
-  const c2 = TERRAIN_RGB[t2];
-  const c3 = TERRAIN_RGB[t3];
-  let r = (c1[0] + c2[0] + c3[0]) / 3;
-  let g = (c1[1] + c2[1] + c3[1]) / 3;
-  let b = (c1[2] + c2[2] + c3[2]) / 3;
-
-  // Directional sunlight shading from NW! (Gives crisp Settlers 2 3D hills)
-  const e1 = map.elevation[i1];
-  const e2 = map.elevation[i2];
-  const e3 = map.elevation[i3];
-  const slopeX = (e2 - e1) * 0.7;
-  const slopeY = (e3 - (e1 + e2) * 0.5) * 0.85;
-  let light = 1.0 - slopeX * 0.11 - slopeY * 0.13;
-
-  // Subtle tile-to-tile organic texture variation
-  const jitter = (((x1 * 73 + y1 * 151 + x2 * 37) & 15) - 7.5) * 0.008;
-  light = Math.max(0.55, Math.min(1.36, light + jitter));
-
-  // Animated water shimmer (coastal shallows & deep ocean)
-  if (isWaterTerrain(t1) && isWaterTerrain(t2) && isWaterTerrain(t3)) {
-    const wave = Math.sin(time * 2.1 + x1 * 0.7 + y1 * 0.9) * 9;
-    r += wave * 0.4;
-    g += wave * 0.8;
-    b += wave * 1.1;
-  }
-
-  // Fog dimming for explored-but-not-currently-visible triangles
-  const avgVis = (v1 + v2 + v3) / 3;
-  const fogFactor = avgVis < 0.7 ? 0.35 : avgVis < 1.65 ? 0.68 : 1.0;
-
-  r = clamp255(r * light * fogFactor);
-  g = clamp255(g * light * fogFactor);
-  b = clamp255(b * light * fogFactor);
-
-  ctx.fillStyle = `rgb(${r},${g},${b})`;
-  ctx.beginPath();
-  ctx.moveTo(p1.wx, p1.wy);
-  ctx.lineTo(p2.wx, p2.wy);
-  ctx.lineTo(p3.wx, p3.wy);
-  ctx.closePath();
-  ctx.fill();
-
-  // Tiny subtle stroke matching fill prevents hairline anti-alias gaps between triangles
-  ctx.strokeStyle = `rgb(${r},${g},${b})`;
-  ctx.lineWidth = 0.6;
-  ctx.stroke();
-}
-
-function renderTerritoryBorders(ctx, state, startX, endX, startY, endY) {
-  const { map } = state;
-  for (let y = startY; y <= endY; y++) {
-    for (let x = startX; x <= endX; x++) {
-      if (!map.inBounds(x, y)) continue;
-      const i = map.idx(x, y);
-      const own = map.owner[i];
-      if (own === -1) continue;
-      const vis = state.revealAllMap ? 2 : map.explored[i];
-      if (vis === 0) continue;
-
-      const nbs = getNeighbors(x, y, map.width, map.height);
-      let isBorder = false;
-      for (const nb of nbs) {
-        const ni = map.idx(nb.x, nb.y);
-        if (map.owner[ni] !== own && !isWaterTerrain(map.terrain[ni])) {
-          isBorder = true;
-          break;
-        }
-      }
-      if (!isBorder) continue;
-
-      const pos = gridToWorld(x, y, map.elevation[i]);
-      const fInfo = FACTION_INFO[own];
-
-      // Classic Settlers II colored Roman boundary stone!
-      ctx.fillStyle = '#332d26';
-      ctx.beginPath();
-      ctx.ellipse(pos.wx, pos.wy + 1, 5.2, 2.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#d9d4c7';
-      ctx.fillRect(pos.wx - 2.6, pos.wy - 7, 5.2, 7.5);
-      ctx.fillStyle = fInfo.color;
-      ctx.fillRect(pos.wx - 2.6, pos.wy - 7, 5.2, 3.6);
-      ctx.strokeStyle = '#29231d';
-      ctx.lineWidth = 0.8;
-      ctx.strokeRect(pos.wx - 2.6, pos.wy - 7, 5.2, 7.5);
-    }
-  }
-}
-
-function renderRoads(ctx, state) {
-  const { map } = state;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  for (const road of state.roads.values()) {
-    if (road.path.length < 2) continue;
-    // Check visibility
-    const first = road.path[0];
-    if (!state.revealAllMap && map.explored[map.idx(first.x, first.y)] === 0) continue;
-
-    ctx.beginPath();
-    for (let k = 0; k < road.path.length; k++) {
-      const pt = road.path[k];
-      const pos = gridToWorld(pt.x, pt.y, map.elevation[map.idx(pt.x, pt.y)]);
-      if (k === 0) ctx.moveTo(pos.wx, pos.wy);
-      else ctx.lineTo(pos.wx, pos.wy);
-    }
-
-    if (road.isUpgraded) {
-      // Upgraded Roman Via (stone curbs + warm travertine paving stones!)
-      ctx.strokeStyle = 'rgba(35, 28, 18, 0.55)';
-      ctx.lineWidth = 12.5;
-      ctx.stroke();
-      ctx.strokeStyle = '#9c9382';
-      ctx.lineWidth = 9.8;
-      ctx.stroke();
-      ctx.strokeStyle = '#d9cfb8';
-      ctx.lineWidth = 6.8;
-      ctx.stroke();
-      ctx.strokeStyle = '#efe7d3';
-      ctx.lineWidth = 3.0;
-      ctx.setLineDash([4.5, 4.5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else {
-      // Painterly worn country dirt trail with soft grassy verge & wheel ruts!
-      ctx.strokeStyle = 'rgba(54, 68, 34, 0.36)';
-      ctx.lineWidth = 11.5;
-      ctx.stroke();
-      ctx.strokeStyle = '#7d5f3c';
-      ctx.lineWidth = 8.4;
-      ctx.stroke();
-      ctx.strokeStyle = '#c49e6a';
-      ctx.lineWidth = 5.4;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(245, 222, 178, 0.45)';
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-    }
-  }
-}
-
-function renderRoadPreview(ctx, state, path, valid) {
-  const { map } = state;
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  for (let k = 0; k < path.length; k++) {
-    const pt = path[k];
-    const pos = gridToWorld(pt.x, pt.y, map.elevation[map.idx(pt.x, pt.y)]);
-    if (k === 0) ctx.moveTo(pos.wx, pos.wy);
-    else ctx.lineTo(pos.wx, pos.wy);
-  }
-  ctx.strokeStyle = valid ? 'rgba(255, 224, 92, 0.9)' : 'rgba(255, 92, 92, 0.85)';
-  ctx.lineWidth = 5;
-  ctx.setLineDash([8, 6]);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.restore();
-}
-
-function renderEffects(ctx, state) {
-  const { map } = state;
-  for (const e of state.effects) {
-    const t = e.age / e.duration;
-    const gx = Math.max(0, Math.min(map.width - 1, Math.round(e.x)));
-    const gy = Math.max(0, Math.min(map.height - 1, Math.round(e.y)));
-    const pos = gridToWorld(gx, gy, map.elevation[map.idx(gx, gy)]);
-
-    if (e.type === 'smoke') {
-      const count = e.count || 3;
-      for (let k = 0; k < count; k++) {
-        const ang = (k / count) * Math.PI * 2;
-        const rx = pos.wx + Math.cos(ang) * t * 14;
-        const ry = pos.wy - 14 - t * 22 + Math.sin(ang) * 5;
-        ctx.fillStyle = e.color || `rgba(220, 215, 205, ${1 - t})`;
-        ctx.globalAlpha = Math.max(0, (1 - t) * 0.75);
-        ctx.beginPath();
-        ctx.arc(rx, ry, 4 + t * 6, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else if (e.type === 'spark') {
-      ctx.fillStyle = e.color || '#ffe180';
-      ctx.globalAlpha = 1 - t;
-      for (let k = 0; k < 4; k++) {
-        const a = k * 1.57 + t * 2;
-        ctx.fillRect(pos.wx + Math.cos(a) * t * 12, pos.wy - 8 + Math.sin(a) * t * 8, 2.5, 2.5);
-      }
-      ctx.globalAlpha = 1;
-    } else if (e.type === 'clash') {
-      ctx.strokeStyle = '#fff5a3';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 1 - t;
-      const r = 4 + t * 10;
-      ctx.beginPath();
-      ctx.moveTo(pos.wx - r, pos.wy - 12 - r * 0.5);
-      ctx.lineTo(pos.wx + r, pos.wy - 12 + r * 0.5);
-      ctx.moveTo(pos.wx + r, pos.wy - 12 - r * 0.5);
-      ctx.lineTo(pos.wx - r, pos.wy - 12 + r * 0.5);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-    } else if (e.type === 'arrow' && e.toX !== undefined && e.toY !== undefined) {
-      // Flying feathered hunter's arrow arcing toward wild deer/rabbit!
-      const pFrom = getInterpolatedWorldPos(map, e.x, e.y);
-      const pTo = getInterpolatedWorldPos(map, e.toX, e.toY);
-      const curX = pFrom.wx + (pTo.wx - pFrom.wx) * t;
-      const curY = pFrom.wy - 15 + (pTo.wy - 6 - (pFrom.wy - 15)) * t - Math.sin(t * Math.PI) * 11;
-      const dx = pTo.wx - pFrom.wx;
-      const dy = pTo.wy - 6 - (pFrom.wy - 15) - Math.cos(t * Math.PI) * 22;
-      const ang = Math.atan2(dy, dx);
-      ctx.save();
-      ctx.translate(curX, curY);
-      ctx.rotate(ang);
-      ctx.strokeStyle = '#6e4720';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(6, 0); ctx.stroke();
-      // White fletching feathers & steel arrowhead
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(-7, -1.6); ctx.lineTo(-4.2, 0); ctx.lineTo(-7, 1.6); ctx.stroke();
-      ctx.fillStyle = '#dce7f2';
-      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(4.5, -2); ctx.lineTo(4.5, 2); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    } else if (e.type === 'promote' && e.text) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (1 - t) * 1.6);
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#000';
-      ctx.fillText(e.text, pos.wx + 1, pos.wy - 28 - t * 22 + 1);
-      ctx.fillStyle = e.color || '#ffd94a';
-      ctx.fillText(e.text, pos.wx, pos.wy - 28 - t * 22);
-      ctx.restore();
-    }
-  }
-}
-
-// Interactive Minimap Renderer
-export function renderMinimap(ctx, state, camera, mainW, mainH) {
-  const { map } = state;
-  const w = ctx.canvas.width;
-  const h = ctx.canvas.height;
-  const img = ctx.createImageData(w, h);
-  const data = img.data;
-
-  for (let py = 0; py < h; py++) {
-    const gy = Math.min(map.height - 1, Math.floor((py / h) * map.height));
-    for (let px = 0; px < w; px++) {
-      const gx = Math.min(map.width - 1, Math.floor((px / w) * map.width));
-      const i = map.idx(gx, gy);
-      const vis = state.revealAllMap ? 2 : map.explored[i];
-      const off = (py * w + px) * 4;
-
-      if (vis === 0) {
-        data[off] = 20;
-        data[off + 1] = 24;
-        data[off + 2] = 30;
-        data[off + 3] = 255;
-        continue;
-      }
-
-      const base = TERRAIN_RGB[map.terrain[i]];
-      let r = base[0];
-      let g = base[1];
-      let b = base[2];
-
-      if (isTree(map.objectType[i])) {
-        r *= 0.62;
-        g *= 0.78;
-        b *= 0.6;
-      }
-
-      // Tint owned territory subtly
-      const own = map.owner[i];
-      if (own === FACTION.PLAYER) {
-        r = r * 0.72 + 45 * 0.28;
-        g = g * 0.72 + 120 * 0.28;
-        b = b * 0.72 + 224 * 0.28;
-      } else if (own === FACTION.AI) {
-        r = r * 0.72 + 217 * 0.28;
-        g = g * 0.72 + 56 * 0.28;
-        b = b * 0.72 + 56 * 0.28;
-      }
-
-      if (vis === 1) {
-        r *= 0.62;
-        g *= 0.62;
-        b *= 0.62;
-      }
-
-      data[off] = clamp255(r);
-      data[off + 1] = clamp255(g);
-      data[off + 2] = clamp255(b);
-      data[off + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Draw buildings as bright dots
-  for (const b of state.buildings.values()) {
-    const vis = state.revealAllMap ? 2 : map.explored[map.idx(b.x, b.y)];
-    if (vis === 0 && b.faction !== FACTION.PLAYER) continue;
-    const bx = (b.x / map.width) * w;
-    const by = (b.y / map.height) * h;
-    ctx.fillStyle = b.type === 'headquarters' ? '#ffd94a' : FACTION_INFO[b.faction].light;
-    ctx.fillRect(bx - 2, by - 2, b.type === 'headquarters' ? 5 : 3.5, b.type === 'headquarters' ? 5 : 3.5);
-  }
-
-  // Camera viewport box
-  const worldTotalW = map.width * TILE_W;
-  const worldTotalH = map.height * TILE_H;
-  const viewW = mainW / camera.zoom;
-  const viewH = mainH / camera.zoom;
-  const rx = ((camera.x - viewW * 0.5) / worldTotalW) * w;
-  const ry = ((camera.y - viewH * 0.5) / worldTotalH) * h;
-  const rw = (viewW / worldTotalW) * w;
-  const rh = (viewH / worldTotalH) * h;
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(rx, ry, rw, rh);
-}

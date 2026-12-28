@@ -18,6 +18,12 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources/game"
 # 1. Copy game files into app bundle
 cp "$ROOT_DIR/index.html" "$ROOT_DIR/style.css" "$APP_DIR/Contents/Resources/game/"
 cp -R "$ROOT_DIR/src" "$APP_DIR/Contents/Resources/game/src"
+if [ -d "$ROOT_DIR/styles" ]; then
+  cp -R "$ROOT_DIR/styles" "$APP_DIR/Contents/Resources/game/styles"
+fi
+if [ -d "$ROOT_DIR/assets" ]; then
+  cp -R "$ROOT_DIR/assets" "$APP_DIR/Contents/Resources/game/assets"
+fi
 
 # 2. Generate crisp custom Roman crest AppIcon.icns directly in pure Python (Apple ICNS with PNG chunks)
 python3 - "$APP_DIR/Contents/Resources/AppIcon.icns" <<'PY'
