@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MINERAL, BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor } from '../src/constants.js';
+import { MINERAL, BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getSENeighbor, getWorkFrameIdx } from '../src/constants.js';
 import { doesRoadEdgeCutBuilding, evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
 import { findFlagPath, findRoadPath } from '../src/pathfinding.js';
 import { getBuildingUnlockStatus } from '../src/unlocks.js';
@@ -990,6 +990,50 @@ function runTests() {
   addActive('smelter');
   assert.equal(getBuildingUnlockStatus(ulState, 'metalworks').unlocked, true, 'Toolsmith unlocks after Smelter');
   assert.equal(getBuildingUnlockStatus(ulState, 'armory').unlocked, true, 'Armory unlocks after Smelter');
+
+  // Verify frame-synced hammer & woodcutter chop sound events fire strictly on impact frame 4!
+  const syncState = createGameState(sandboxScenario);
+  const syHQ = findHQ(syncState, FACTION.PLAYER);
+  const bldSyncId = 99801;
+  const bldWorkerId = 99802;
+  syncState.buildings.set(bldSyncId, {
+    id: bldSyncId, type: 'woodcutter', faction: FACTION.PLAYER, state: 'constructing',
+    x: syHQ.x + 2, y: syHQ.y, flagId: syHQ.flagId, buildProgress: 0.1,
+    buildCostDelivered: { plank: 2, stone: 0 }, builderId: bldWorkerId, animPhase: 0,
+    inputStock: {}, inputOrdered: {}, soldiers: [],
+  });
+  syncState.settlers.set(bldWorkerId, {
+    id: bldWorkerId, role: 'builder', faction: FACTION.PLAYER, state: 'building',
+    x: syHQ.x + 2, y: syHQ.y, waypoints: [], waypointIdx: 0, progress: 1,
+    homeBuildingId: syHQ.id, targetBuildingId: bldSyncId, lastWorkFrame: -1,
+  });
+  const chopWorkerId = 99803;
+  const chopTx = syHQ.x + 3, chopTy = syHQ.y + 1;
+  const chopIdx = syncState.map.idx(chopTx, chopTy);
+  syncState.map.objectType[chopIdx] = OBJECT_TYPE.TREE_OAK;
+  syncState.map.objectStage[chopIdx] = 3;
+  syncState.settlers.set(chopWorkerId, {
+    id: chopWorkerId, role: 'woodcutter', faction: FACTION.PLAYER, state: 'outdoor_working',
+    workSub: 'chop', actionTimer: 6.0, x: chopTx, y: chopTy, targetX: chopTx, targetY: chopTy,
+    waypoints: [], waypointIdx: 0, progress: 1, homeBuildingId: syHQ.id, lastWorkFrame: -1,
+  });
+  let hammerHits = 0;
+  let chopHits = 0;
+  for (let step = 0; step < 120; step++) {
+    syncState.soundEvents.length = 0;
+    stepSimulation(syncState, 0.05);
+    for (const ev of syncState.soundEvents) {
+      if (ev.name === 'hammer') {
+        assert.equal(getWorkFrameIdx(syncState.time, bldWorkerId, 'build', 6), 4, 'Hammer sound must fire strictly on frame 4');
+        hammerHits++;
+      } else if (ev.name === 'chop') {
+        assert.equal(getWorkFrameIdx(syncState.time, chopWorkerId, 'chop', 6), 4, 'Chop sound must fire strictly on frame 4');
+        chopHits++;
+      }
+    }
+  }
+  assert.ok(hammerHits >= 4, `Should observe >= 4 frame-synced hammer hits, got ${hammerHits}`);
+  assert.ok(chopHits >= 4, `Should observe >= 4 frame-synced chop hits, got ${chopHits}`);
 
   console.log(
     `All Flagstead simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +

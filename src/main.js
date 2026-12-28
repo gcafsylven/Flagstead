@@ -518,13 +518,15 @@ class FlagsteadApp {
       const ev = this.state.soundEvents.shift();
       if (ev.foley) {
         let vol = 0.7;
+        let pan = 0;
         if (ev.x !== null && ev.y !== null) {
           const pos = gridToWorld(ev.x, ev.y, 2);
           const dist = Math.hypot(pos.wx - this.camera.x, pos.wy - this.camera.y);
           const maxHearing = 720 / Math.max(0.5, this.camera.zoom);
           vol = Math.max(0, 1 - dist / maxHearing);
+          pan = Math.max(-0.85, Math.min(0.85, (pos.wx - this.camera.x) / Math.max(220, (this.canvasW * 0.48) / Math.max(0.5, this.camera.zoom))));
         }
-        this.sound.playFoley(ev.name, vol);
+        this.sound.playFoley(ev.name, vol, pan);
       } else {
         this.sound.play(ev.name);
       }

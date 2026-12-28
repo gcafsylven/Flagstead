@@ -1,6 +1,6 @@
 // Settler movement, arrival handlers, housing/children/school lifecycle, and idle carriers.
 
-import { BUILDING_DEFS, FACTION, GOODS, ROLE_TOOL_MAP, getNeighbors, gridDist } from '../constants.js';
+import { BUILDING_DEFS, FACTION, GOODS, ROLE_TOOL_MAP, getNeighbors, getWorkFrameIdx, gridDist } from '../constants.js';
 import { isWaterTerrain } from '../mapGen.js';
 import { expandFlagPathToWaypoints, findFlagPath, findGridPath } from '../pathfinding.js';
 import { findWildlifeById, produceOutputOnFlag, sendHunterBackToHut } from './buildings.js';
@@ -188,64 +188,80 @@ export function updateSettlers(state, dt) {
       }
     } else if (s.state === 'outdoor_working') {
       s.actionTimer -= dt;
-      // Rhythmic live worker foley while chopping, quarrying, or fishing!
-      s.foleyTick = (s.foleyTick || 0) - dt;
-      if (s.foleyTick <= 0) {
-        s.foleyTick = 0.65;
-        if (s.workSub === 'chop') {
-          emitSound(state, 'chop', s.x, s.y, true);
-          addEffect(state, 'spark', s.x, s.y, { color: '#c48647', duration: 0.35 });
-        } else if (s.workSub === 'quarry') {
-          emitSound(state, 'pickaxe', s.x, s.y, true);
-          addEffect(state, 'spark', s.x, s.y, { color: '#d0d7de', duration: 0.35 });
-        } else if (s.workSub === 'till') {
-          emitSound(state, 'till', s.x, s.y, true);
-          addEffect(state, 'spark', s.x, s.y, { color: '#876038', duration: 0.38 });
-        } else if (s.workSub === 'water_sow') {
-          emitSound(state, 'water_pour', s.x, s.y, true);
-          addEffect(state, 'spark', s.x, s.y, { color: '#6ec8ff', duration: 0.42 });
-        } else if (s.workSub === 'fish') {
-          emitSound(state, 'splash', s.x, s.y, true);
+      if (s.workSub === 'chop' || s.workSub === 'quarry' || s.workSub === 'till') {
+        const workKind = s.workSub === 'chop' ? 'chop' : 'mine';
+        const curFrame = getWorkFrameIdx(state.time, s.id, workKind, 6);
+        // Fire woodcutter chop / quarry pickaxe / till sound strictly on visual impact frame 4!
+        if (s.lastWorkFrame !== 4 && curFrame === 4) {
+          if (s.workSub === 'chop') {
+            emitSound(state, 'chop', s.x, s.y, true);
+            addEffect(state, 'spark', s.x, s.y, { color: '#c48647', duration: 0.35 });
+          } else if (s.workSub === 'quarry') {
+            emitSound(state, 'pickaxe', s.x, s.y, true);
+            addEffect(state, 'spark', s.x, s.y, { color: '#d0d7de', duration: 0.35 });
+          } else {
+            emitSound(state, 'till', s.x, s.y, true);
+            addEffect(state, 'spark', s.x, s.y, { color: '#876038', duration: 0.38 });
+          }
+        }
+        s.lastWorkFrame = curFrame;
+      } else {
+        s.lastWorkFrame = -1;
+        s.foleyTick = (s.foleyTick || 0) - dt;
+        if (s.foleyTick <= 0) {
+          s.foleyTick = 0.75;
+          if (s.workSub === 'water_sow') {
+            emitSound(state, 'water_pour', s.x, s.y, true);
+            addEffect(state, 'spark', s.x, s.y, { color: '#6ec8ff', duration: 0.42 });
+          } else if (s.workSub === 'fish') {
+            emitSound(state, 'splash', s.x, s.y, true);
+          }
         }
       }
       if (s.actionTimer <= 0) {
+        s.lastWorkFrame = -1;
         finishOutdoorWork(state, s);
       }
     } else if (s.state === 'prospecting') {
       s.actionTimer -= dt;
-      s.foleyTick = (s.foleyTick || 0) - dt;
-      if (s.foleyTick <= 0) {
-        s.foleyTick = 0.55;
+      const curFrame = getWorkFrameIdx(state.time, s.id, 'mine', 6);
+      if (s.lastWorkFrame !== 4 && curFrame === 4) {
         emitSound(state, 'pickaxe', s.x, s.y, true);
+        addEffect(state, 'spark', s.x, s.y, { color: '#d0d7de', duration: 0.32 });
       }
+      s.lastWorkFrame = curFrame;
       if (s.actionTimer <= 0) {
+        s.lastWorkFrame = -1;
         finishProspectStep(state, s);
       }
-    } else if (s.state === 'scouting_pause') {
-      s.actionTimer -= dt;
-      if (s.actionTimer <= 0) {
-        continueScouting(state, s);
+    } else {
+      if (s.state !== 'building') s.lastWorkFrame = -1;
+      if (s.state === 'scouting_pause') {
+        s.actionTimer -= dt;
+        if (s.actionTimer <= 0) {
+          continueScouting(state, s);
+        }
+      } else if (s.state === 'child_playing' || s.state === 'child_waiting_school') {
+        const home = state.buildings.get(s.homeBuildingId);
+        if (!home || home.state !== 'active') {
+          sendSettlerHome(state, s);
+          continue;
+        }
+        s.actionTimer -= dt;
+        if (s.actionTimer <= 0) {
+          s.actionTimer = 1.3 + Math.random() * 2.1;
+          // Skip playfully around the cottage garden yard!
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 0.35 + Math.random() * 0.72;
+          const gx = home.x + 0.32 + Math.cos(ang) * dist;
+          const gy = home.y + 0.38 + Math.sin(ang) * dist * 0.85;
+          setSettlerPath(s, [{ x: gx, y: gy }]);
+        }
+      } else if (s.state === 'fighting') {
+        updateCombatDuel(state, s, dt);
+      } else if (s.state === 'waiting_to_fight') {
+        checkStartDuel(state, s);
       }
-    } else if (s.state === 'child_playing' || s.state === 'child_waiting_school') {
-      const home = state.buildings.get(s.homeBuildingId);
-      if (!home || home.state !== 'active') {
-        sendSettlerHome(state, s);
-        continue;
-      }
-      s.actionTimer -= dt;
-      if (s.actionTimer <= 0) {
-        s.actionTimer = 1.3 + Math.random() * 2.1;
-        // Skip playfully around the cottage garden yard!
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 0.35 + Math.random() * 0.72;
-        const gx = home.x + 0.32 + Math.cos(ang) * dist;
-        const gy = home.y + 0.38 + Math.sin(ang) * dist * 0.85;
-        setSettlerPath(s, [{ x: gx, y: gy }]);
-      }
-    } else if (s.state === 'fighting') {
-      updateCombatDuel(state, s, dt);
-    } else if (s.state === 'waiting_to_fight') {
-      checkStartDuel(state, s);
     }
   }
 }

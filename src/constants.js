@@ -4,6 +4,19 @@ export const TILE_W = 56;
 export const TILE_H = 30;
 export const ELEV_SCALE = 11.5;
 
+// Shared work-strike animation clock so visual tool impact (frame 4) & acoustic foley stay 1:1 locked!
+export const WORK_ANIM_FPS = {
+  chop: 7.2,
+  mine: 6.8,
+  build: 7.8,
+};
+
+export function getWorkFrameIdx(time, settlerId, workKind, workFrames = 6) {
+  const fps = WORK_ANIM_FPS[workKind] || 7.2;
+  const tCycle = (((time * (fps / workFrames) + settlerId * 0.37) % 1) + 1) % 1;
+  return Math.floor(tCycle * workFrames) % workFrames;
+}
+
 export const TERRAIN = {
   WATER: 0,
   SAND: 1,

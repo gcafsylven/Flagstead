@@ -1,6 +1,6 @@
 // Building production cycles, construction completion, and outdoor worker dispatch.
 
-import { BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, MINERAL, OBJECT_TYPE, RAW_PROTEIN_GOODS, TERRAIN, getNeighbors, gridDist } from '../constants.js';
+import { BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, MINERAL, OBJECT_TYPE, RAW_PROTEIN_GOODS, TERRAIN, getNeighbors, getWorkFrameIdx, gridDist } from '../constants.js';
 import { isPassableLand, isScenicDecor, isTree, isWaterTerrain } from '../mapGen.js';
 import { expandFlagPathToWaypoints, findFlagPath, findGridPath } from '../pathfinding.js';
 import { routeGoodFromFlag } from './logistics.js';
@@ -26,15 +26,24 @@ export function updateBuildings(state, dt) {
       const builder = b.builderId ? state.settlers.get(b.builderId) : null;
       if (builder && builder.state === 'building') {
         const maxProgress = deliveredRatio;
-        if (b.buildProgress < maxProgress) {
+        const hammering = b.buildProgress < maxProgress;
+        builder.isHammering = hammering;
+        if (hammering) {
           b.isWorking = true;
           b.buildProgress = Math.min(maxProgress, b.buildProgress + dt / Math.max(4, def.buildTime));
-          if (Math.random() < dt * 2.5) {
-            addEffect(state, 'spark', b.x, b.y, { color: '#e6c387', duration: 0.45 });
+          // Fire hammer sound & sparks strictly on visual impact frame 4!
+          const curFrame = getWorkFrameIdx(state.time, builder.id, 'build', 6);
+          if (builder.lastWorkFrame !== 4 && curFrame === 4) {
+            addEffect(state, 'spark', b.x, b.y, { color: '#e6c387', duration: 0.42 });
             emitSound(state, 'hammer', b.x, b.y, true);
           }
+          builder.lastWorkFrame = curFrame;
+        } else {
+          builder.lastWorkFrame = -1;
         }
         if (b.buildProgress >= 0.999 && havePlank >= needPlank && haveStone >= needStone) {
+          builder.isHammering = false;
+          builder.lastWorkFrame = -1;
           finishConstruction(state, b, builder);
         }
       }

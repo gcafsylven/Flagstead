@@ -223,7 +223,7 @@ export class SoundEngine {
   // PHYSICAL-MODELING CRAFT FOLEY & EXPRESSIVE VILLAGER SINGING / VOICES
   // =========================================================================
 
-  playFoley(name, volume = 0.7) {
+  playFoley(name, volume = 0.7, panArg = null) {
     if (this.muted || volume <= 0.06) return;
     if (!this.ctx || this.ctx.state !== 'running') return;
     if (name.startsWith('voice_')) return; // human voices removed
@@ -232,21 +232,24 @@ export class SoundEngine {
     const isVoice = name.startsWith('voice_');
     const isSing = name.startsWith('voice_sing_');
     if (isVoice && name !== 'voice_eureka' && nowMs - this.lastVoiceAt < (isSing ? 2100 : 1400)) return;
-    const minGap = isSing ? 3200 : isVoice ? 2200 : name === 'saw' ? 920 : name === 'hammer' ? 460 : 560;
+    const minGap = isSing ? 3200 : isVoice ? 2200 : name === 'saw' ? 920 : name === 'hammer' ? 150 : name === 'chop' ? 170 : name === 'pickaxe' ? 180 : 320;
     if (nowMs - (this.lastFoleyAt.get(name) || 0) < minGap) return;
     this.lastFoleyAt.set(name, nowMs);
     if (isVoice) this.lastVoiceAt = nowMs;
 
     const now = this.ctx.currentTime;
     const v = Math.min(1, volume);
-    const pan = (Math.random() - 0.5) * 0.45;
+    const pan = typeof panArg === 'number' && Number.isFinite(panArg) ? Math.max(-0.85, Math.min(0.85, panArg)) : (Math.random() - 0.5) * 0.45;
 
     switch (name) {
       case 'chop': {
-        // Real wooden axe impact: sharp impulse exciting resonant hardwood cavity modes + dry splintering bark
+        // Realistic woodcutter axe strike: sharp steel bite into bark + deep live trunk thwack + woodchip snap + soft leaf rustle
         const pScale = 0.92 + Math.random() * 0.16;
-        this._woodResonator(175 * pScale, 420 * pScale, 890 * pScale, 0.11, 0.24 * v, now, pan);
-        this._noiseBurst(0.032, 2200 * pScale, 1.3, 0.085 * v, now + 0.004, pan, 0.26);
+        this._noiseBurst(0.014, 2450 * pScale, 1.35, 0.15 * v, now, pan, 0.22);
+        this._woodResonator(138 * pScale, 320 * pScale, 710 * pScale, 0.145, 0.34 * v, now, pan);
+        this._noiseBurst(0.036, 1650 * pScale, 1.8, 0.085 * v, now + 0.014, pan, 0.28);
+        this._noiseBurst(0.11, 1150, 0.9, 0.026 * v, now + 0.035, pan, 0.45);
+        this._earthThud(96 * pScale, 0.08, 0.16 * v, now, pan);
         break;
       }
       case 'tree_fall': {
@@ -257,9 +260,14 @@ export class SoundEngine {
         break;
       }
       case 'hammer': {
-        // Crisp oak mallet tap on plank timber (resonant wood knock, zero synth beep!)
-        const pScale = 0.9 + Math.random() * 0.22;
-        this._woodResonator(310 * pScale, 720 * pScale, 1480 * pScale, 0.065, 0.17 * v, now, pan);
+        // Realistic carpenter hammer driving an iron nail into oak timber (progressive nail pitch tightening!)
+        this._nailStep = ((this._nailStep || 0) + 1) % 5;
+        const nailPitch = 0.92 + this._nailStep * 0.055;
+        const pScale = 0.93 + Math.random() * 0.14;
+        this._noiseBurst(0.011, 4100 * pScale, 1.5, 0.14 * v, now, pan, 0.18);
+        this._metalModes(2450 * nailPitch, [1.0, 1.88, 2.95], 0.045, 0.055 * v, now, pan, 0.22);
+        this._woodResonator(235 * pScale, 540 * pScale, 1220 * pScale, 0.085, 0.28 * v, now, pan);
+        this._earthThud(125 * pScale, 0.055, 0.14 * v, now, pan);
         break;
       }
       case 'till': {

@@ -3,6 +3,7 @@
 // Split from worldSprites.js so art/animation sessions stay tiny & focused.
 // =========================================================================
 
+import { getWorkFrameIdx } from './constants.js';
 import { getCachedImage, getManifestSection } from './worldSprites.js';
 
 const tintedStripCache = new Map(); // "stripKey:#hex" -> HTMLCanvasElement
@@ -135,7 +136,7 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
   const sizeRatio = (def.height || 25) / 36;
 
   const isWorking =
-    s.state === 'building' ||
+    (s.state === 'building' && s.isHammering !== false) ||
     s.state === 'outdoor_working' ||
     s.state === 'hunter_aiming' ||
     s.state === 'hunter_dressing' ||
@@ -235,9 +236,7 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
       const cellH = workEntry.img.naturalHeight;
       const drawH = def.height * (cellH / 160) * charScale;
       const drawW = (drawH * cellW) / cellH;
-      const fps = workKind === 'chop' ? 7.2 : workKind === 'mine' ? 6.8 : 7.8;
-      const tCycle = (time * (fps / workCount) + s.id * 0.37) % 1;
-      const frameIdx = Math.floor(tCycle * workCount) % workCount;
+      const frameIdx = getWorkFrameIdx(time, s.id, workKind, workCount);
       const dx = -drawW * 0.41;
       const dy = -drawH * (def.anchorY ?? 0.94);
 
