@@ -780,15 +780,14 @@ export function isTileUnderBuilding(state, x, y) {
     }
   }
 
-  // 2. Tall Headquarters & Large keeps shield only the high roof/tower tile directly behind them
-  for (const bld of state.buildings.values()) {
-    const dx = x - bld.x;
-    const dy = y - bld.y;
-    const sz = BUILDING_DEFS[bld.type]?.size;
-    if (bld.type === 'headquarters') {
-      if (dy === -2 && dx === 0) return true;
-    } else if (sz === SITE_TYPE.LARGE) {
-      if (dy === -2 && dx === 0) return true;
+  // 2. Tall Headquarters & Large keeps shield only the high roof/tower tile directly behind them (O(1) lookup)
+  if (y + 2 < map.height) {
+    const bId = state.buildingAt.get(map.idx(x, y + 2));
+    if (bId) {
+      const bld = state.buildings.get(bId);
+      if (bld && (bld.type === 'headquarters' || BUILDING_DEFS[bld.type]?.size === SITE_TYPE.LARGE)) {
+        return true;
+      }
     }
   }
 
@@ -807,6 +806,7 @@ export function doesRoadEdgeCutBuilding(state, ax, ay, bx, by) {
   const my = (pa.wy + pb.wy) * 0.5;
 
   for (const bld of state.buildings.values()) {
+    if (Math.abs(bld.x - ax) > 3 || Math.abs(bld.y - ay) > 3) continue;
     const se = getSENeighbor(bld.x, bld.y);
     const touchesOwnFlag = (ax === se.x && ay === se.y) || (bx === se.x && by === se.y);
     if (touchesOwnFlag && ay >= bld.y + 1 && by >= bld.y + 1) continue;
@@ -842,13 +842,17 @@ export function evaluateSite(state, x, y, faction) {
   const hasAdjacentBuilding = nbs.some((nb) => state.buildingAt.has(map.idx(nb.x, nb.y)));
   const underBuilding = isTileUnderBuilding(state, x, y);
 
-  // Keep build-site icons from poking out behind the Headquarters castle towers
-  for (const bld of state.buildings.values()) {
-    if (bld.type !== 'headquarters') continue;
-    const dx = x - bld.x;
-    const dy = y - bld.y;
-    if (dy >= -2 && dy <= 0 && dx >= -1 && dx <= 1) return SITE_TYPE.NONE;
-    if (dy === -1 && dx === 2) return SITE_TYPE.NONE;
+  // Keep build-site icons from poking out behind the Headquarters castle towers (O(1) lookup)
+  for (let ody = 0; ody <= 2; ody++) {
+    const hy = y + ody;
+    if (hy >= map.height) continue;
+    const minDx = ody === 1 ? -2 : -1;
+    for (let odx = minDx; odx <= 1; odx++) {
+      const hx = x + odx;
+      if (hx < 0 || hx >= map.width) continue;
+      const bId = state.buildingAt.get(map.idx(hx, hy));
+      if (bId && state.buildings.get(bId)?.type === 'headquarters') return SITE_TYPE.NONE;
+    }
   }
 
   const canPlaceFlag = !hasAdjacentFlag && !underBuilding;

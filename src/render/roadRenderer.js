@@ -4,13 +4,20 @@ import { FACTION, gridToWorld } from '../constants.js';
 import { getBuildingDoorOffset } from '../buildingSprites.js';
 import { getRoadAssets, onWorldSpritesUpdated } from '../worldSprites.js';
 
+const ROAD_CHUNK_SIZE = 512;
+const ROAD_CHUNK_SCALE = 1.5;
+const MAX_ROAD_CHUNKS = 96;
+
 let roadCacheSig = '';
+let cachedRoadMapRef = null;
+let cachedRoadPaths = []; // [{ minX, maxX, minY, maxY, samples, alpha, isStone }]
+const roadChunkCache = new Map(); // "cx,cy" -> { canvas: HTMLCanvasElement | null, lastUsed: number }
+let roadMaskCanvas = null;
+
 onWorldSpritesUpdated(() => {
   roadCacheSig = '';
+  roadChunkCache.clear();
 });
-
-let roadLayerCanvas = null;
-let roadMaskCanvas = null;
 
 function appendBezierSamples(out, p0, ctrl, p1, step) {
   const approxLen = Math.hypot(ctrl.x - p0.x, ctrl.y - p0.y) + Math.hypot(p1.x - ctrl.x, p1.y - ctrl.y);
@@ -62,26 +69,26 @@ function sampleSmoothRoadPoints(pts, cornerRadius = 12, step = 2.8) {
   return out;
 }
 
-function stampRoadPass(maskCtx, layerCtx, paths, stampImg, texImg, baseW, tileScale, layerAlpha, dpr, camera, canvasW, canvasH, bounds) {
+function stampRoadPassToChunk(maskCtx, chunkCtx, paths, stampImg, texImg, baseW, tileScale, layerAlpha, wx0, wy0) {
   if (paths.length === 0) return;
   const cw = maskCtx.canvas.width;
   const ch = maskCtx.canvas.height;
+  const pad = 28;
 
   maskCtx.save();
   maskCtx.setTransform(1, 0, 0, 1, 0, 0);
   maskCtx.clearRect(0, 0, cw, ch);
-
-  // Match exact world-to-device transform of main viewport
-  maskCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  maskCtx.translate(canvasW * 0.5, canvasH * 0.5);
-  maskCtx.scale(camera.zoom, camera.zoom);
-  maskCtx.translate(-camera.x, -camera.y);
+  maskCtx.setTransform(ROAD_CHUNK_SCALE, 0, 0, ROAD_CHUNK_SCALE, 0, 0);
+  maskCtx.translate(-wx0, -wy0);
 
   for (const item of paths) {
-    const samples = sampleSmoothRoadPoints(item.pts, 12, 2.8);
+    const samples = item.samples;
     maskCtx.globalAlpha = item.alpha;
     for (let k = 0; k < samples.length; k++) {
       const pt = samples[k];
+      if (pt.x < wx0 - pad || pt.x > wx0 + ROAD_CHUNK_SIZE + pad || pt.y < wy0 - pad || pt.y > wy0 + ROAD_CHUNK_SIZE + pad) {
+        continue;
+      }
       // Deterministic organic brush angle & width variation so edges look naturally trampled/stony
       const h = (Math.imul(Math.round(pt.x * 3), 374761393) + Math.imul(Math.round(pt.y * 3), 668265263)) >>> 0;
       const u1 = ((h >>> 8) & 255) / 255;
@@ -104,41 +111,126 @@ function stampRoadPass(maskCtx, layerCtx, paths, stampImg, texImg, baseW, tileSc
       pat.setTransform(new DOMMatrix().scale(tileScale, tileScale));
     }
     maskCtx.fillStyle = pat;
-    maskCtx.fillRect(bounds.minX, bounds.minY, bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+    maskCtx.fillRect(wx0, wy0, ROAD_CHUNK_SIZE, ROAD_CHUNK_SIZE);
   }
   maskCtx.restore();
 
-  layerCtx.save();
-  layerCtx.setTransform(1, 0, 0, 1, 0, 0);
-  layerCtx.globalAlpha = layerAlpha;
-  layerCtx.drawImage(maskCtx.canvas, 0, 0);
-  layerCtx.restore();
+  chunkCtx.save();
+  chunkCtx.setTransform(1, 0, 0, 1, 0, 0);
+  chunkCtx.globalAlpha = layerAlpha;
+  chunkCtx.drawImage(maskCtx.canvas, 0, 0);
+  chunkCtx.restore();
+}
+
+function buildPreSampledRoadPath(pts, alpha, isStone) {
+  const samples = sampleSmoothRoadPoints(pts, 12, 2.8);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const p = samples[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, maxX, minY, maxY, samples, alpha, isStone };
+}
+
+function rebuildWorldRoadIndex(state) {
+  const { map } = state;
+  const list = [];
+
+  // 1. Doorstep entrance spurs so every road cleanly meets each building's front door!
+  for (const bld of state.buildings.values()) {
+    if (!state.revealAllMap && map.explored[map.idx(bld.x, bld.y)] === 0 && bld.faction !== FACTION.PLAYER) continue;
+    const flag = state.flags.get(bld.flagId);
+    if (!flag) continue;
+
+    const bldPos = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
+    const flagPos = gridToWorld(flag.x, flag.y, map.elevation[map.idx(flag.x, flag.y)]);
+    const isStone =
+      bld.type === 'headquarters' ||
+      bld.type === 'fortress' ||
+      [...flag.roads].some((rid) => state.roads.get(rid)?.isUpgraded);
+
+    const dOff = getBuildingDoorOffset(bld.type);
+    const doorX = bld.type === 'headquarters'
+      ? bldPos.wx + (flagPos.wx - bldPos.wx) * 0.62
+      : flagPos.wx + dOff.dx;
+    const doorY = bld.type === 'headquarters'
+      ? bldPos.wy + (flagPos.wy - bldPos.wy) * 0.58
+      : flagPos.wy + dOff.dy;
+
+    list.push(buildPreSampledRoadPath([{ x: doorX, y: doorY }, { x: flagPos.wx, y: flagPos.wy }], 1.0, isStone));
+  }
+
+  // 2. Visible roads separated into gravel footpaths and weathered stone roads
+  for (const road of state.roads.values()) {
+    if (road.path.length < 2) continue;
+    const first = road.path[0];
+    if (!state.revealAllMap && map.explored[map.idx(first.x, first.y)] === 0) continue;
+
+    const pts = [];
+    for (let k = 0; k < road.path.length; k++) {
+      const pt = road.path[k];
+      const pos = gridToWorld(pt.x, pt.y, map.elevation[map.idx(pt.x, pt.y)]);
+      pts.push({ x: pos.wx, y: pos.wy });
+    }
+    const alpha = road.isUpgraded ? 1.0 : Math.min(1.0, 0.84 + (road.trafficCount || 0) * 0.02);
+    list.push(buildPreSampledRoadPath(pts, alpha, !!road.isUpgraded));
+  }
+
+  cachedRoadPaths = list;
+}
+
+function bakeRoadChunk(cx, cy, roadAssets) {
+  const wx0 = cx * ROAD_CHUNK_SIZE;
+  const wy0 = cy * ROAD_CHUNK_SIZE;
+  const pad = 24;
+  const grassPaths = [];
+  const stonePaths = [];
+  for (let i = 0; i < cachedRoadPaths.length; i++) {
+    const item = cachedRoadPaths[i];
+    if (
+      item.maxX < wx0 - pad ||
+      item.minX > wx0 + ROAD_CHUNK_SIZE + pad ||
+      item.maxY < wy0 - pad ||
+      item.minY > wy0 + ROAD_CHUNK_SIZE + pad
+    ) {
+      continue;
+    }
+    if (item.isStone) stonePaths.push(item);
+    else grassPaths.push(item);
+  }
+  if (grassPaths.length === 0 && stonePaths.length === 0) {
+    return null;
+  }
+
+  const pxSize = Math.round(ROAD_CHUNK_SIZE * ROAD_CHUNK_SCALE);
+  if (!roadMaskCanvas || roadMaskCanvas.width !== pxSize) {
+    roadMaskCanvas = document.createElement('canvas');
+    roadMaskCanvas.width = pxSize;
+    roadMaskCanvas.height = pxSize;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = pxSize;
+  canvas.height = pxSize;
+  const chunkCtx = canvas.getContext('2d');
+  const maskCtx = roadMaskCanvas.getContext('2d');
+  const allPaths = grassPaths.concat(stonePaths);
+
+  // Pass 1: Soft organic mossy-earth verge under all roads so grass blends naturally into road edges
+  stampRoadPassToChunk(maskCtx, chunkCtx, allPaths, roadAssets.dirtStampImg, roadAssets.vergeImg, 15.0, 0.25, 0.46, wx0, wy0);
+  // Pass 2: Fine-grained PNG brown dirt roads
+  stampRoadPassToChunk(maskCtx, chunkCtx, grassPaths, roadAssets.dirtStampImg, roadAssets.gravelImg, 10.8, 0.23, 1.0, wx0, wy0);
+  // Pass 3: Fine-grained weathered gray upgraded dirt roads
+  stampRoadPassToChunk(maskCtx, chunkCtx, stonePaths, roadAssets.dirtStampImg, roadAssets.stoneImg, 11.8, 0.23, 1.0, wx0, wy0);
+
+  return canvas;
 }
 
 function renderRoads(ctx, state, camera, canvasW, canvasH, minWx, maxWx, minWy, maxWy) {
-  const { map } = state;
   const roadAssets = getRoadAssets();
-  const pad = 110;
-
-  if (!roadAssets) {
-    return;
-  }
-
-  const devW = ctx.canvas.width;
-  const devH = ctx.canvas.height;
-  const dpr = devW / Math.max(1, canvasW);
-
-  if (!roadLayerCanvas) {
-    roadLayerCanvas = document.createElement('canvas');
-    roadMaskCanvas = document.createElement('canvas');
-  }
-  if (roadLayerCanvas.width !== devW || roadLayerCanvas.height !== devH) {
-    roadLayerCanvas.width = devW;
-    roadLayerCanvas.height = devH;
-    roadMaskCanvas.width = devW;
-    roadMaskCanvas.height = devH;
-    roadCacheSig = '';
-  }
+  if (!roadAssets) return;
 
   let upgradedSum = 0;
   let trafficBucket = 0;
@@ -146,88 +238,48 @@ function renderRoads(ctx, state, camera, canvasW, canvasH, minWx, maxWx, minWy, 
     if (r.isUpgraded) upgradedSum += r.id;
     trafficBucket += Math.min(8, r.trafficCount || 0);
   }
-  const sig = `${Math.round(camera.x * 4)},${Math.round(camera.y * 4)},${camera.zoom.toFixed(4)},${devW}x${devH},${state.roads.size},${state.buildings.size},${upgradedSum},${trafficBucket},${state.revealAllMap ? 1 : 0}`;
-
-  if (sig !== roadCacheSig) {
-    const inView = (x, y) => x >= minWx - pad && x <= maxWx + pad && y >= minWy - pad && y <= maxWy + pad;
-    const grassPaths = [];
-    const stonePaths = [];
-
-    // 1. Doorstep entrance spurs so every road cleanly meets each building's front door!
-    for (const bld of state.buildings.values()) {
-      if (!state.revealAllMap && map.explored[map.idx(bld.x, bld.y)] === 0 && bld.faction !== FACTION.PLAYER) continue;
-      const flag = state.flags.get(bld.flagId);
-      if (!flag) continue;
-
-      const bldPos = gridToWorld(bld.x, bld.y, map.elevation[map.idx(bld.x, bld.y)]);
-      const flagPos = gridToWorld(flag.x, flag.y, map.elevation[map.idx(flag.x, flag.y)]);
-      if (!inView(bldPos.wx, bldPos.wy) && !inView(flagPos.wx, flagPos.wy)) continue;
-
-      const isStone =
-        bld.type === 'headquarters' ||
-        bld.type === 'fortress' ||
-        [...flag.roads].some((rid) => state.roads.get(rid)?.isUpgraded);
-
-      const dOff = getBuildingDoorOffset(bld.type);
-      const doorX = bld.type === 'headquarters'
-        ? bldPos.wx + (flagPos.wx - bldPos.wx) * 0.62
-        : flagPos.wx + dOff.dx;
-      const doorY = bld.type === 'headquarters'
-        ? bldPos.wy + (flagPos.wy - bldPos.wy) * 0.58
-        : flagPos.wy + dOff.dy;
-
-      const target = isStone ? stonePaths : grassPaths;
-      target.push({ pts: [{ x: doorX, y: doorY }, { x: flagPos.wx, y: flagPos.wy }], alpha: 1.0 });
-    }
-
-    // 2. Visible roads separated into gravel footpaths and weathered stone roads
-    for (const road of state.roads.values()) {
-      if (road.path.length < 2) continue;
-      const first = road.path[0];
-      if (!state.revealAllMap && map.explored[map.idx(first.x, first.y)] === 0) continue;
-
-      const pts = [];
-      let anyInView = false;
-      for (let k = 0; k < road.path.length; k++) {
-        const pt = road.path[k];
-        const pos = gridToWorld(pt.x, pt.y, map.elevation[map.idx(pt.x, pt.y)]);
-        if (inView(pos.wx, pos.wy)) anyInView = true;
-        pts.push({ x: pos.wx, y: pos.wy });
-      }
-      if (!anyInView) continue;
-
-      if (road.isUpgraded) {
-        stonePaths.push({ pts, alpha: 1.0 });
-      } else {
-        const alpha = Math.min(1.0, 0.84 + (road.trafficCount || 0) * 0.02);
-        grassPaths.push({ pts, alpha });
-      }
-    }
-
-    const layerCtx = roadLayerCanvas.getContext('2d');
-    const maskCtx = roadMaskCanvas.getContext('2d');
-    layerCtx.save();
-    layerCtx.setTransform(1, 0, 0, 1, 0, 0);
-    layerCtx.clearRect(0, 0, devW, devH);
-    layerCtx.restore();
-
-    const bounds = { minX: minWx - pad, minY: minWy - pad, maxX: maxWx + pad, maxY: maxWy + pad };
-    const allPaths = [...grassPaths, ...stonePaths];
-
-    // Pass 1: Soft organic mossy-earth verge under all roads so grass blends naturally into road edges
-    stampRoadPass(maskCtx, layerCtx, allPaths, roadAssets.dirtStampImg, roadAssets.vergeImg, 15.0, 0.25, 0.46, dpr, camera, canvasW, canvasH, bounds);
-    // Pass 2: Fine-grained PNG brown dirt roads
-    stampRoadPass(maskCtx, layerCtx, grassPaths, roadAssets.dirtStampImg, roadAssets.gravelImg, 10.8, 0.23, 1.0, dpr, camera, canvasW, canvasH, bounds);
-    // Pass 3: Fine-grained weathered gray upgraded dirt roads
-    stampRoadPass(maskCtx, layerCtx, stonePaths, roadAssets.dirtStampImg, roadAssets.stoneImg, 11.8, 0.23, 1.0, dpr, camera, canvasW, canvasH, bounds);
-
+  // ZERO camera dependency — panning & zooming never rebake roads!
+  const sig = `${state.roads.size},${state.buildings.size},${upgradedSum},${trafficBucket},${state.revealAllMap ? 1 : 0}`;
+  if (cachedRoadMapRef !== state.map || sig !== roadCacheSig) {
+    cachedRoadMapRef = state.map;
     roadCacheSig = sig;
+    roadChunkCache.clear();
+    rebuildWorldRoadIndex(state);
   }
 
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(roadLayerCanvas, 0, 0);
-  ctx.restore();
+  const cx0 = Math.floor(minWx / ROAD_CHUNK_SIZE);
+  const cx1 = Math.floor(maxWx / ROAD_CHUNK_SIZE);
+  const cy0 = Math.floor(minWy / ROAD_CHUNK_SIZE);
+  const cy1 = Math.floor(maxWy / ROAD_CHUNK_SIZE);
+  const now = performance.now();
+
+  for (let cy = cy0; cy <= cy1; cy++) {
+    for (let cx = cx0; cx <= cx1; cx++) {
+      const key = `${cx},${cy}`;
+      let entry = roadChunkCache.get(key);
+      if (entry === undefined) {
+        entry = { canvas: bakeRoadChunk(cx, cy, roadAssets), lastUsed: now };
+        roadChunkCache.set(key, entry);
+      } else {
+        entry.lastUsed = now;
+      }
+      if (entry.canvas) {
+        ctx.drawImage(entry.canvas, cx * ROAD_CHUNK_SIZE, cy * ROAD_CHUNK_SIZE, ROAD_CHUNK_SIZE, ROAD_CHUNK_SIZE);
+      }
+    }
+  }
+
+  if (roadChunkCache.size > MAX_ROAD_CHUNKS) {
+    let oldestKey = null;
+    let oldestTime = Infinity;
+    for (const [k, v] of roadChunkCache.entries()) {
+      if (v.canvas && v.lastUsed < oldestTime) {
+        oldestTime = v.lastUsed;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) roadChunkCache.delete(oldestKey);
+  }
 }
 
 function renderRoadPreview(ctx, state, path, valid) {

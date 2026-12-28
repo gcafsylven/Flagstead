@@ -165,83 +165,111 @@ export class UIController {
 
   renderHUD() {
     const { state } = this.app;
-    const goods = getFactionTotalGoods(state, FACTION.PLAYER);
-    const mil = getFactionMilitarySummary(state, FACTION.PLAYER);
-    const pop = getFactionPopulationSummary(state, FACTION.PLAYER);
-    const foodTotal = (goods[GOODS.BREAD] || 0) + (goods[GOODS.MEAL] || 0);
+    const stripVisible = !!(this.els.resourceStrip && this.els.resourceStrip.offsetParent !== null);
+    const questVisible = !!(this.els.questChecklist && this.els.questChecklist.offsetParent !== null);
+    const eventVisible = !!(this.els.eventLog && this.els.eventLog.offsetParent !== null);
 
-    const pills = [
-      { label: 'Logs', val: goods[GOODS.WOOD], icon: GOODS.WOOD },
-      { label: 'Planks', val: goods[GOODS.PLANK], icon: GOODS.PLANK },
-      { label: 'Stone', val: goods[GOODS.STONE], icon: GOODS.STONE },
-      { label: 'Food', val: foodTotal, icon: 'food' },
-      { label: 'Coal', val: goods[GOODS.COAL], icon: GOODS.COAL },
-      { label: 'Iron', val: (goods[GOODS.IRON] || 0) + (goods[GOODS.IRON_ORE] || 0), icon: GOODS.IRON },
-      { label: 'Coins', val: goods[GOODS.GOLD], icon: GOODS.GOLD },
-      { label: 'Villagers', val: pop.reserveTotal, icon: 'settler' },
-      { label: 'Soldiers', val: mil.totalSoldiers, icon: 'soldier' },
-    ];
+    if (stripVisible) {
+      const goods = getFactionTotalGoods(state, FACTION.PLAYER);
+      const mil = getFactionMilitarySummary(state, FACTION.PLAYER);
+      const pop = getFactionPopulationSummary(state, FACTION.PLAYER);
+      const foodTotal = (goods[GOODS.BREAD] || 0) + (goods[GOODS.MEAL] || 0);
 
-    this.els.resourceStrip.innerHTML = pills
-      .map((p) => {
-        const low = (p.label === 'Planks' || p.label === 'Stone') && p.val < 4 ? ' low' : '';
-        return `<div class="res-pill${low}" title="${p.label}: ${p.val} (click for full stock)">${getResourceIconHTML(p.icon, 17)}<div class="res-pill-info"><span class="res-val">${p.val}</span><span class="res-label">${p.label}</span></div></div>`;
-      })
-      .join('');
+      const pills = [
+        { label: 'Logs', val: goods[GOODS.WOOD], icon: GOODS.WOOD },
+        { label: 'Planks', val: goods[GOODS.PLANK], icon: GOODS.PLANK },
+        { label: 'Stone', val: goods[GOODS.STONE], icon: GOODS.STONE },
+        { label: 'Food', val: foodTotal, icon: 'food' },
+        { label: 'Coal', val: goods[GOODS.COAL], icon: GOODS.COAL },
+        { label: 'Iron', val: (goods[GOODS.IRON] || 0) + (goods[GOODS.IRON_ORE] || 0), icon: GOODS.IRON },
+        { label: 'Coins', val: goods[GOODS.GOLD], icon: GOODS.GOLD },
+        { label: 'Villagers', val: pop.reserveTotal, icon: 'settler' },
+        { label: 'Soldiers', val: mil.totalSoldiers, icon: 'soldier' },
+      ];
 
-    this.els.territoryBadge.textContent = `${mil.territoryTiles} tiles`;
-
-    // Advisor progress checklist
-    let hasWood = false;
-    let hasSawmill = false;
-    let hasQuarry = false;
-    let hasRoad = false;
-    let hasFrontier = false;
-    let hasMine = false;
-    for (const b of state.buildings.values()) {
-      if (b.faction !== FACTION.PLAYER) continue;
-      if (b.type === 'woodcutter') hasWood = true;
-      if (b.type === 'sawmill') hasSawmill = true;
-      if (b.type === 'quarry') hasQuarry = true;
-      if (BUILDING_DEFS[b.type].isMilitary && b.type !== 'headquarters') hasFrontier = true;
-      if (BUILDING_DEFS[b.type].size === SITE_TYPE.MINE) hasMine = true;
-    }
-    for (const r of state.roads.values()) {
-      if (r.faction === FACTION.PLAYER) { hasRoad = true; break; }
+      const resHTML = pills
+        .map((p) => {
+          const low = (p.label === 'Planks' || p.label === 'Stone') && p.val < 4 ? ' low' : '';
+          return `<div class="res-pill${low}" title="${p.label}: ${p.val} (click for full stock)">${getResourceIconHTML(p.icon, 17)}<div class="res-pill-info"><span class="res-val">${p.val}</span><span class="res-label">${p.label}</span></div></div>`;
+        })
+        .join('');
+      if (resHTML !== this._lastResHTML) {
+        this._lastResHTML = resHTML;
+        this.els.resourceStrip.innerHTML = resHTML;
+      }
     }
 
-    const quests = [
-      { done: hasWood && hasSawmill, text: 'Build a Woodcutter & Sawmill for Planks' },
-      { done: hasRoad, text: 'Click a Flag & lay a Road to your Headquarters' },
-      { done: hasQuarry, text: 'Build a Quarry near boulders for Stone' },
-      { done: hasFrontier, text: 'Expand borders with a Barracks or Guardhouse' },
-      { done: hasMine, text: 'Send a Geologist to mountains & build a Mine' },
-    ];
-    if (state.scenario.hasAI) {
-      quests.push({
-        done: state.winner === FACTION.PLAYER,
-        text: 'Click enemy forts to Attack & capture Rival HQ!',
-      });
+    if (this.els.territoryBadge) {
+      const tiles = state.playerTerritoryTiles ?? 0;
+      const badgeText = `${tiles} tiles`;
+      if (this._lastTerritoryBadge !== badgeText) {
+        this._lastTerritoryBadge = badgeText;
+        this.els.territoryBadge.textContent = badgeText;
+      }
     }
 
-    this.els.questChecklist.innerHTML = quests
-      .map((q) => `<div class="quest-item ${q.done ? 'done' : ''}"><span>${q.done ? '☑' : '☐'}</span><span>${q.text}</span></div>`)
-      .join('');
+    if (questVisible) {
+      // Advisor progress checklist
+      let hasWood = false;
+      let hasSawmill = false;
+      let hasQuarry = false;
+      let hasRoad = false;
+      let hasFrontier = false;
+      let hasMine = false;
+      for (const b of state.buildings.values()) {
+        if (b.faction !== FACTION.PLAYER) continue;
+        if (b.type === 'woodcutter') hasWood = true;
+        if (b.type === 'sawmill') hasSawmill = true;
+        if (b.type === 'quarry') hasQuarry = true;
+        if (BUILDING_DEFS[b.type].isMilitary && b.type !== 'headquarters') hasFrontier = true;
+        if (BUILDING_DEFS[b.type].size === SITE_TYPE.MINE) hasMine = true;
+      }
+      for (const r of state.roads.values()) {
+        if (r.faction === FACTION.PLAYER) { hasRoad = true; break; }
+      }
 
-    this.els.eventLog.innerHTML = state.notifications
-      .slice(0, 6)
-      .map((n, idx) => {
-        const clickable = n.x !== null && n.y !== null ? 'clickable' : '';
-        return `<div class="event-item ${n.type} ${clickable}" data-notif-idx="${idx}">${n.text}</div>`;
-      })
-      .join('');
+      const quests = [
+        { done: hasWood && hasSawmill, text: 'Build a Woodcutter & Sawmill for Planks' },
+        { done: hasRoad, text: 'Click a Flag & lay a Road to your Headquarters' },
+        { done: hasQuarry, text: 'Build a Quarry near boulders for Stone' },
+        { done: hasFrontier, text: 'Expand borders with a Barracks or Guardhouse' },
+        { done: hasMine, text: 'Send a Geologist to mountains & build a Mine' },
+      ];
+      if (state.scenario.hasAI) {
+        quests.push({
+          done: state.winner === FACTION.PLAYER,
+          text: 'Click enemy forts to Attack & capture Rival HQ!',
+        });
+      }
 
-    this.els.eventLog.querySelectorAll('.event-item.clickable').forEach((el) => {
-      el.addEventListener('click', () => {
-        const n = state.notifications[Number(el.dataset.notifIdx)];
-        if (n && n.x !== null) this.app.panToGrid(n.x, n.y);
-      });
-    });
+      const questHTML = quests
+        .map((q) => `<div class="quest-item ${q.done ? 'done' : ''}"><span>${q.done ? '☑' : '☐'}</span><span>${q.text}</span></div>`)
+        .join('');
+      if (questHTML !== this._lastQuestHTML) {
+        this._lastQuestHTML = questHTML;
+        this.els.questChecklist.innerHTML = questHTML;
+      }
+    }
+
+    if (eventVisible) {
+      const eventHTML = state.notifications
+        .slice(0, 6)
+        .map((n, idx) => {
+          const clickable = n.x !== null && n.y !== null ? 'clickable' : '';
+          return `<div class="event-item ${n.type} ${clickable}" data-notif-idx="${idx}">${n.text}</div>`;
+        })
+        .join('');
+      if (eventHTML !== this._lastEventHTML) {
+        this._lastEventHTML = eventHTML;
+        this.els.eventLog.innerHTML = eventHTML;
+        this.els.eventLog.querySelectorAll('.event-item.clickable').forEach((el) => {
+          el.addEventListener('click', () => {
+            const n = state.notifications[Number(el.dataset.notifIdx)];
+            if (n && n.x !== null) this.app.panToGrid(n.x, n.y);
+          });
+        });
+      }
+    }
 
     this.renderToasts();
     if (this.app.buildBar?.syncUnlocks) {

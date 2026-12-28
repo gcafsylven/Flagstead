@@ -73,15 +73,21 @@ export function recomputeBorders(state) {
     if (!valid) removeRoadInternal(state, r.id, false);
   }
 
-  // Check if player gained new territory
+  // Check if player gained new territory and cache total player tile count for HUD
   let playerGained = 0;
+  let playerTiles = 0;
   for (let i = 0; i < map.owner.length; i++) {
-    if (map.owner[i] === FACTION.PLAYER && oldOwner[i] !== FACTION.PLAYER) playerGained++;
+    if (map.owner[i] === FACTION.PLAYER) {
+      playerTiles++;
+      if (oldOwner[i] !== FACTION.PLAYER) playerGained++;
+    }
   }
+  state.playerTerritoryTiles = playerTiles;
   if (playerGained > 0 && state.time > 1) {
     emitSound(state, 'border_expand');
   }
 
+  state.borderVersion = (state.borderVersion || 0) + 1;
   state.bordersDirty = false;
   state.sitesDirty = true;
   state.visionDirty = true;
@@ -121,5 +127,6 @@ export function recomputeVision(state) {
     else if (s.role === 'soldier' || s.role === 'geologist') revealCircle(s.x, s.y, 4.5);
   }
 
+  state.fogVersion = (state.fogVersion || 0) + 1;
   state.visionDirty = false;
 }

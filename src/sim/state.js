@@ -38,6 +38,9 @@ export function createGameState(scenario) {
     bordersDirty: true,
     sitesDirty: true,
     visionDirty: true,
+    fogVersion: 1,
+    borderVersion: 1,
+    playerTerritoryTiles: 0,
     soundEvents: [],
     revealAllMap: false,
     // Player-controllable Flagstead Economy, Transport & Military Policies!

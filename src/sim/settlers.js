@@ -77,41 +77,55 @@ export function updateSettlers(state, dt) {
       }
     }
 
-    // 1. Movement along waypoints (with exact world-distance tracking for zero foot-sliding!)
+    // 1. Movement along waypoints (carry remainder distance smoothly across vertices — zero stuttering!)
     if (s.waypoints && s.waypointIdx < s.waypoints.length) {
-      const dist = Math.hypot(s.toX - s.fromX, s.toY - s.fromY);
-      const step = dist > 0.001 ? (s.speed * dt) / dist : 1;
-      const oldX = s.x;
-      const oldY = s.y;
-      s.progress += step;
+      let remDist = s.speed * dt;
+      let moveWx = 0;
+      let moveWy = 0;
+      let guard = 0;
+      while (remDist > 1e-6 && s.waypoints && s.waypointIdx < s.waypoints.length && guard++ < 8) {
+        const oldX = s.x;
+        const oldY = s.y;
+        const segDx = s.toX - s.fromX;
+        const segDy = s.toY - s.fromY;
+        const dist = Math.hypot(segDx, segDy);
+        const segRem = dist > 0.001 ? dist * (1 - s.progress) : 0;
 
-      if (s.progress >= 1) {
-        s.x = s.toX;
-        s.y = s.toY;
-        s.waypointIdx++;
-        if (s.waypointIdx < s.waypoints.length) {
-          s.fromX = s.x;
-          s.fromY = s.y;
-          s.toX = s.waypoints[s.waypointIdx].x;
-          s.toY = s.waypoints[s.waypointIdx].y;
-          s.progress = 0;
-          updateSettlerHeading(s, s.toX - s.fromX, s.toY - s.fromY);
+        if (dist <= 0.001 || remDist >= segRem) {
+          s.x = s.toX;
+          s.y = s.toY;
+          moveWx += (s.x - oldX) * 56;
+          moveWy += (s.y - oldY) * 30;
+          remDist = Math.max(0, remDist - segRem);
+          s.waypointIdx++;
+          if (s.waypointIdx < s.waypoints.length) {
+            s.fromX = s.x;
+            s.fromY = s.y;
+            s.toX = s.waypoints[s.waypointIdx].x;
+            s.toY = s.waypoints[s.waypointIdx].y;
+            s.progress = 0;
+            updateSettlerHeading(s, s.toX - s.fromX, s.toY - s.fromY);
+          } else {
+            s.progress = 1;
+            s.waypoints = [];
+            s.waypointIdx = 0;
+            remDist = 0;
+            onSettlerArrived(state, s);
+            break;
+          }
         } else {
-          s.progress = 1;
-          s.waypoints = [];
-          s.waypointIdx = 0;
-          onSettlerArrived(state, s);
+          s.progress += remDist / dist;
+          s.x = s.fromX + segDx * s.progress;
+          s.y = s.fromY + segDy * s.progress;
+          moveWx += (s.x - oldX) * 56;
+          moveWy += (s.y - oldY) * 30;
+          remDist = 0;
+          updateSettlerHeading(s, segDx, segDy);
         }
-      } else {
-        s.x = s.fromX + (s.toX - s.fromX) * s.progress;
-        s.y = s.fromY + (s.toY - s.fromY) * s.progress;
-        updateSettlerHeading(s, s.toX - s.fromX, s.toY - s.fromY);
       }
 
       // Accumulate true screen-space world pixels traveled so footsteps lock 1:1 to ground speed!
-      const dWx = (s.x - oldX) * 56;
-      const dWy = (s.y - oldY) * 30;
-      s.walkDist = (s.walkDist || 0) + Math.hypot(dWx, dWy);
+      s.walkDist = (s.walkDist || 0) + Math.hypot(moveWx, moveWy);
 
       // Live bow-range check while Hunter stalks a moving wild deer or rabbit!
       if (s.state === 'hunter_stalking') {

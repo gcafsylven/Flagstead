@@ -87,80 +87,101 @@ function renderEffects(ctx, state) {
   }
 }
 
-// Interactive Minimap Renderer
+// Cached offscreen minimap terrain raster (rebuilt only on fog/border/map/growth change!)
+let minimapTerrainCanvas = null;
+let minimapTerrainImg = null;
+let minimapCacheKey = '';
+let minimapLastBuildMs = 0;
+
 export function renderMinimap(ctx, state, camera, mainW, mainH) {
   const { map } = state;
   const w = ctx.canvas.width;
   const h = ctx.canvas.height;
-  const img = ctx.createImageData(w, h);
-  const data = img.data;
+  const now = performance.now();
+  const key = `${w}x${h},${state.fogVersion || 0},${state.borderVersion || 0},${state.revealAllMap ? 1 : 0}`;
+  const mapChanged = !minimapTerrainCanvas || minimapTerrainCanvas._mapRef !== map;
+  const growthRefresh = now - minimapLastBuildMs > 1200;
 
-  for (let py = 0; py < h; py++) {
-    const gy = Math.min(map.height - 1, Math.floor((py / h) * map.height));
-    for (let px = 0; px < w; px++) {
-      const gx = Math.min(map.width - 1, Math.floor((px / w) * map.width));
-      const i = map.idx(gx, gy);
-      const vis = state.revealAllMap ? 2 : map.explored[i];
-      const off = (py * w + px) * 4;
-
-      if (vis === 0) {
-        data[off] = 20;
-        data[off + 1] = 24;
-        data[off + 2] = 30;
-        data[off + 3] = 255;
-        continue;
-      }
-
-      const t = map.terrain[i];
-      const base = TERRAIN_RGB[t];
-      let r = base[0];
-      let g = base[1];
-      let b = base[2];
-
-      if (isTree(map.objectType[i])) {
-        r *= 0.62;
-        g *= 0.78;
-        b *= 0.6;
-      }
-
-      if (t !== TERRAIN.WATER && t !== TERRAIN.DEEP_WATER) {
-        const elev = map.elevation[i];
-        const eL = gx > 0 ? map.elevation[map.idx(gx - 1, gy)] : elev;
-        const eR = gx < map.width - 1 ? map.elevation[map.idx(gx + 1, gy)] : elev;
-        const eU = gy > 0 ? map.elevation[map.idx(gx, gy - 1)] : elev;
-        const eD = gy < map.height - 1 ? map.elevation[map.idx(gx, gy + 1)] : elev;
-        const lit = (eR - eL) * 0.46 + (eD - eU) * 0.58;
-        const rel = Math.max(0.74, Math.min(1.22, 1 + lit * 0.13));
-        r *= rel;
-        g *= rel;
-        b *= rel;
-      }
-
-      // Tint owned territory subtly
-      const own = map.owner[i];
-      if (own === FACTION.PLAYER) {
-        r = r * 0.72 + 45 * 0.28;
-        g = g * 0.72 + 120 * 0.28;
-        b = b * 0.72 + 224 * 0.28;
-      } else if (own === FACTION.AI) {
-        r = r * 0.72 + 217 * 0.28;
-        g = g * 0.72 + 56 * 0.28;
-        b = b * 0.72 + 56 * 0.28;
-      }
-
-      if (vis === 1) {
-        r *= 0.62;
-        g *= 0.62;
-        b *= 0.62;
-      }
-
-      data[off] = clamp255(r);
-      data[off + 1] = clamp255(g);
-      data[off + 2] = clamp255(b);
-      data[off + 3] = 255;
+  if (mapChanged || key !== minimapCacheKey || growthRefresh) {
+    if (!minimapTerrainCanvas || minimapTerrainCanvas.width !== w || minimapTerrainCanvas.height !== h) {
+      minimapTerrainCanvas = document.createElement('canvas');
+      minimapTerrainCanvas.width = w;
+      minimapTerrainCanvas.height = h;
+      minimapTerrainImg = minimapTerrainCanvas.getContext('2d').createImageData(w, h);
     }
+    const data = minimapTerrainImg.data;
+    for (let py = 0; py < h; py++) {
+      const gy = Math.min(map.height - 1, Math.floor((py / h) * map.height));
+      for (let px = 0; px < w; px++) {
+        const gx = Math.min(map.width - 1, Math.floor((px / w) * map.width));
+        const i = map.idx(gx, gy);
+        const vis = state.revealAllMap ? 2 : map.explored[i];
+        const off = (py * w + px) * 4;
+
+        if (vis === 0) {
+          data[off] = 20;
+          data[off + 1] = 24;
+          data[off + 2] = 30;
+          data[off + 3] = 255;
+          continue;
+        }
+
+        const t = map.terrain[i];
+        const base = TERRAIN_RGB[t];
+        let r = base[0];
+        let g = base[1];
+        let b = base[2];
+
+        if (isTree(map.objectType[i])) {
+          r *= 0.62;
+          g *= 0.78;
+          b *= 0.6;
+        }
+
+        if (t !== TERRAIN.WATER && t !== TERRAIN.DEEP_WATER) {
+          const elev = map.elevation[i];
+          const eL = gx > 0 ? map.elevation[map.idx(gx - 1, gy)] : elev;
+          const eR = gx < map.width - 1 ? map.elevation[map.idx(gx + 1, gy)] : elev;
+          const eU = gy > 0 ? map.elevation[map.idx(gx, gy - 1)] : elev;
+          const eD = gy < map.height - 1 ? map.elevation[map.idx(gx, gy + 1)] : elev;
+          const lit = (eR - eL) * 0.46 + (eD - eU) * 0.58;
+          const rel = Math.max(0.74, Math.min(1.22, 1 + lit * 0.13));
+          r *= rel;
+          g *= rel;
+          b *= rel;
+        }
+
+        // Tint owned territory subtly
+        const own = map.owner[i];
+        if (own === FACTION.PLAYER) {
+          r = r * 0.72 + 45 * 0.28;
+          g = g * 0.72 + 120 * 0.28;
+          b = b * 0.72 + 224 * 0.28;
+        } else if (own === FACTION.AI) {
+          r = r * 0.72 + 217 * 0.28;
+          g = g * 0.72 + 56 * 0.28;
+          b = b * 0.72 + 56 * 0.28;
+        }
+
+        if (vis === 1) {
+          r *= 0.62;
+          g *= 0.62;
+          b *= 0.62;
+        }
+
+        data[off] = clamp255(r);
+        data[off + 1] = clamp255(g);
+        data[off + 2] = clamp255(b);
+        data[off + 3] = 255;
+      }
+    }
+    minimapTerrainCanvas.getContext('2d').putImageData(minimapTerrainImg, 0, 0);
+    minimapTerrainCanvas._mapRef = map;
+    minimapCacheKey = key;
+    minimapLastBuildMs = now;
   }
-  ctx.putImageData(img, 0, 0);
+
+  ctx.drawImage(minimapTerrainCanvas, 0, 0);
 
   // Draw buildings as bright dots
   for (const b of state.buildings.values()) {

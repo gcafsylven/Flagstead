@@ -340,10 +340,16 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
         if (t < -0.02 || t > 1.02) continue;
         const px = b.bx + ex * t;
         const py = b.by + ey * t;
-        if (Math.hypot(rWx - px, rWy - py) > 7) continue;
+        const ddx = rWx - px;
+        const ddy = rWy - py;
+        const dSq = ddx * ddx + ddy * ddy;
+        if (dSq > 49) continue;
+        const w = dSq > 16 ? Math.max(0, (7 - Math.sqrt(dSq)) / 3) : 1;
         const u = Math.max(0, Math.min(1, 1 - t)); // 0 at flag, 1 at building
-        rWx = b.fx + (b.dx - b.fx) * u;
-        rWy = b.fy + (b.dy - b.fy) * u;
+        const tx = b.fx + (b.dx - b.fx) * u;
+        const ty = b.fy + (b.dy - b.fy) * u;
+        rWx += (tx - rWx) * w;
+        rWy += (ty - rWy) * w;
         break;
       }
     }

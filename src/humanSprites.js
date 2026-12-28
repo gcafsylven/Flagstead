@@ -281,7 +281,8 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
         const dist = (s.walkDist || 0) + (s.id % 4) * (stridePx * 0.25);
         frameIdx = Math.floor(((dist / stridePx) * cCount) % cCount + cCount) % cCount;
       }
-      const passingLift = isMoving && (frameIdx === 2 || frameIdx === 6) ? 1.1 * charScale : 0;
+      const strideDist = (s.walkDist || 0) + (s.id % 4) * ((def.stridePx || 28) * 0.25);
+      const passingLift = isMoving ? Math.abs(Math.sin((strideDist / (def.stridePx || 28)) * Math.PI * 2)) * 0.9 * charScale : 0;
       const breathScaleY = !isMoving ? 1.0 + Math.sin(time * 2.4 + s.id) * 0.015 : 1.0;
       const dx = -drawW * 0.45;
       const dy = -drawH * (def.anchorY ?? 0.94);
@@ -336,7 +337,8 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
       frameIdx = workWave > 0 ? 0 : 4;
     }
 
-    const passingLift = isMoving && (frameIdx === 2 || frameIdx === 6) ? 1.1 * charScale : 0;
+    const walkPhaseDist = (s.walkDist || 0) + (s.id % 4) * ((def.stridePx || 28) * 0.25);
+    const passingLift = isMoving ? Math.abs(Math.sin((walkPhaseDist / (def.stridePx || 28)) * Math.PI * 2)) * 0.9 * charScale : 0;
     const breathScaleY = !isMoving && !isWorking ? 1.0 + Math.sin(time * 2.4 + s.id) * 0.018 : 1.0;
     const dx = -drawW * 0.45;
     const dy = -drawH * (def.anchorY ?? 0.94);

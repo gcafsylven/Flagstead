@@ -159,7 +159,7 @@ export function renderContextPopup(ui, reposition = true) {
       const pad = 12;
       const topBarEl = document.getElementById('top-bar');
       const minTop = (topBarEl ? topBarEl.getBoundingClientRect().bottom : 60) + 8;
-      const pw = popup.offsetWidth || (sel.type === 'tile' ? 486 : 356);
+      const pw = popup.offsetWidth || (sel.type === 'tile' ? 280 : 356);
       const ph = Math.min(620, popup.offsetHeight || 340);
       let left = ui.popupAnchor.x + 18;
       let top = ui.popupAnchor.y - 24;
@@ -225,82 +225,16 @@ export function buildTilePopupHTML(ui, x, y) {
     } else if (site === SITE_TYPE.NONE) {
       body = `<div class="info-box">Cannot place a flag or building directly on this tile (blocked by obstacle, farmland, slope, or adjacent flag).</div>`;
     } else {
+      body += `<div class="info-box">Use the Build Bar below to construct buildings.</div>`;
       body += `<div class="action-row">
         ${actBtn('🚩', 'Place Flag', 'data-act="place_flag"', 'primary wide')}
       </div>`;
-
-      const renderCards = (ids) => {
-        // Ultra-compact picture-only grid (4 across -> all buildings fit cleanly with zero scrolling!)
-        let out = `<div class="build-grid compact">`;
-        for (const id of ids) {
-          const def = BUILDING_DEFS[id];
-          const thumbUrl = getBuildingThumbnailUrl(id, FACTION.PLAYER);
-
-          let outIcons = '';
-          if (def.outputs) {
-            outIcons = Object.keys(def.outputs).slice(0, 2).map((g) => getResourceIconHTML(g, 12)).join('');
-          } else if (def.action === 'produce_tool') {
-            outIcons = getResourceIconHTML(GOODS.TOOL_HAMMER, 12);
-          } else if (def.isHousing) {
-            outIcons = getResourceIconHTML('settler', 12);
-          } else if (def.isSchool) {
-            outIcons = getResourceIconHTML('school', 12);
-          } else if (def.isMilitary) {
-            outIcons = getResourceIconHTML('soldier', 12);
-          }
-
-          out += `<button class="build-icon-tile" data-build-type="${id}" aria-label="${def.name}">
-            <div class="build-tile-header">${def.name}</div>
-            <div class="build-tile-img-wrap">
-              <img class="build-thumb" src="${thumbUrl}" alt="${def.name}" />
-              ${outIcons ? `<div class="build-out-badge compact">${outIcons}</div>` : ''}
-            </div>
-          </button>`;
-        }
-        out += `</div>`;
-        return out;
-      };
-
-      if (site === SITE_TYPE.MINE) {
-        body += `<div class="build-section-title">⛏ Mountain Mines</div>`;
-        body += renderCards(BUILDABLE_BY_SITE[SITE_TYPE.MINE]);
-        body += `<div class="build-caption"><span class="cap-name">Choose a mine</span><span class="cap-cost"></span></div>`;
-      } else if (site >= SITE_TYPE.SMALL && site <= SITE_TYPE.LARGE) {
-        const tileKey = `${x},${y}`;
-        if (ui.lastTileKey !== tileKey) {
-          ui.lastTileKey = tileKey;
-          // Always default to Small buildings (built most frequently!)
-          ui.buildMenuTab = SITE_TYPE.SMALL;
-        }
-        if (ui.buildMenuTab < SITE_TYPE.SMALL || ui.buildMenuTab > site) {
-          ui.buildMenuTab = SITE_TYPE.SMALL;
-        }
-        const tabs = [
-          { size: SITE_TYPE.SMALL, label: 'Small', cls: 'tab-small', icon: '🏠' },
-          { size: SITE_TYPE.MEDIUM, label: 'Medium', cls: 'tab-medium', icon: '🏛' },
-          { size: SITE_TYPE.LARGE, label: 'Large', cls: 'tab-large', icon: '🏰' },
-        ];
-        body += `<div class="build-size-tabs">
-          ${tabs
-            .map((t) => {
-              const allowed = site >= t.size;
-              const active = ui.buildMenuTab === t.size;
-              return `<button class="build-size-tab ${t.cls} ${active ? 'active' : ''}" data-build-tab="${t.size}" ${allowed ? '' : 'disabled'} title="${allowed ? `Show ${t.label} buildings` : `Site too small for ${t.label} buildings`}">
-                <span class="tab-emblem">${allowed ? t.icon : '🔒'}</span>
-                <span class="tab-lbl">${t.label}</span>
-              </button>`;
-            })
-            .join('')}
-        </div>`;
-        body += renderCards(BUILDABLE_BY_SITE[ui.buildMenuTab] || []);
-        body += `<div class="build-caption"><span class="cap-name">Choose a building</span><span class="cap-cost"></span></div>`;
-      }
     }
 
     return `
       <div class="popup-head">
         <div>
-          <div class="popup-title">${roadOnTile ? '🛤 Road Segment' : 'Build Site'}</div>
+          <div class="popup-title">${roadOnTile ? '🛤 Road Segment' : 'Terrain Tile'}</div>
           <div class="popup-sub">${subtitle}</div>
         </div>
         <button class="icon-close" data-act="close">×</button>
@@ -733,26 +667,6 @@ export function handlePopupClick(ui, e) {
       if (btn.dataset.cutRoad) {
         removeRoad(state, Number(btn.dataset.cutRoad), FACTION.PLAYER);
         ui.closeContextPopup();
-        return;
-      }
-      if (btn.dataset.buildTab) {
-        ui.buildMenuTab = Number(btn.dataset.buildTab);
-        renderContextPopup(ui, false);
-        return;
-      }
-      if (btn.dataset.buildType) {
-        const res = placeBuilding(state, btn.dataset.buildType, sel.x, sel.y, FACTION.PLAYER);
-        if (res.ok) {
-          const bldFlag = state.flags.get(res.building.flagId);
-          const hasRoad = res.autoConnected || (bldFlag && bldFlag.roads.size > 0);
-          if (hasRoad) {
-            ui.closeContextPopup();
-          } else {
-            ui.app.startRoadMode(res.building.flagId, e.clientX, e.clientY);
-          }
-        } else {
-          pushNotification(state, res.reason, 'warning');
-        }
         return;
       }
     }

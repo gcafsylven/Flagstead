@@ -164,6 +164,7 @@ class FlagsteadApp {
 
   toggleFog() {
     this.state.revealAllMap = !this.state.revealAllMap;
+    this.state.fogVersion = (this.state.fogVersion || 0) + 1;
     this.ui.syncTopButtons();
   }
 
@@ -328,9 +329,14 @@ class FlagsteadApp {
 
       this.lastMouse = { x: e.clientX, y: e.clientY };
       if (e.target === this.canvas) {
-        this.uiState.hoverVertex = pickVertex(this.state, this.camera, e.clientX, e.clientY, this.canvasW, this.canvasH, this.uiState.roadMode);
+        const prevHover = this.uiState.hoverVertex;
+        const nextHover = pickVertex(this.state, this.camera, e.clientX, e.clientY, this.canvasW, this.canvasH, this.uiState.roadMode);
+        this.uiState.hoverVertex = nextHover;
         if (this.uiState.roadMode) {
-          this.updateRoadPreview();
+          const changed = !prevHover || !nextHover || prevHover.x !== nextHover.x || prevHover.y !== nextHover.y;
+          if (changed) {
+            this.updateRoadPreview();
+          }
         }
       }
     });

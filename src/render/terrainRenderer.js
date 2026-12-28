@@ -152,11 +152,11 @@ export function clamp255(v) {
 // Bakes each 512x512 world-unit chunk at 1024x1024 Retina pixel resolution.
 // =========================================================================
 const CHUNK_SIZE = 512;
-const CHUNK_SCALE = 2;
-const MAX_CACHED_CHUNKS = 48;
+const CHUNK_SCALE = 1.5;
+const MAX_CACHED_CHUNKS = 96;
 let cachedMapRef = null;
 let cachedGrassReady = false;
-const terrainChunkCache = new Map(); // "cx,cy" -> { canvas, fogHash, lastUsed }
+const terrainChunkCache = new Map(); // "cx,cy" -> { canvas, fogHash, fogVersion, lastUsed }
 
 onWorldSpritesUpdated(() => {
   terrainStamps = null;
@@ -201,6 +201,19 @@ function drawDisplacedTriangle(cctx, u0, v0, y0, u1, v1, y1, u2, v2, y2, fillSty
   const [p0x, p0y] = expand(u0, y0);
   const [p1x, p1y] = expand(u1, y1);
   const [p2x, p2y] = expand(u2, y2);
+
+  // Fast flat-triangle path: skip save/clip/transform/restore when all 3 vertices share elevation!
+  const dy0 = y0 - v0;
+  if (Math.abs(dy0 - (y1 - v1)) < 1e-4 && Math.abs(dy0 - (y2 - v2)) < 1e-4) {
+    cctx.beginPath();
+    cctx.moveTo(p0x, p0y);
+    cctx.lineTo(p1x, p1y);
+    cctx.lineTo(p2x, p2y);
+    cctx.closePath();
+    cctx.fillStyle = fillStyle;
+    cctx.fill();
+    return;
+  }
 
   const minU = Math.min(u0, u1, u2);
   const maxU = Math.max(u0, u1, u2);
@@ -461,6 +474,7 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
   return {
     canvas,
     fogHash: getChunkFogHash(map, state.revealAllMap, vStartX, vEndX, vStartY, vEndY),
+    fogVersion: state.fogVersion || 0,
     lastUsed: performance.now(),
   };
 }
@@ -489,6 +503,7 @@ function renderSmoothTerrain(ctx, state, startX, endX, startY, endY, time) {
   const cy1 = Math.floor(maxWy / CHUNK_SIZE);
 
   const now = performance.now();
+  const curFogVersion = state.fogVersion || 0;
   let rebakedThisFrame = 0;
 
   for (let cy = cy0; cy <= cy1; cy++) {
@@ -500,8 +515,8 @@ function renderSmoothTerrain(ctx, state, startX, endX, startY, endY, time) {
         entry = bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern);
         terrainChunkCache.set(key, entry);
       } else {
-        // Check if Fog of War changed in this chunk (throttle to 2 rebakes/frame for zero stutter)
-        if (rebakedThisFrame < 2) {
+        // O(1) fogVersion check skips scanning ~300 tiles per chunk on every normal frame!
+        if (rebakedThisFrame < 2 && entry.fogVersion !== curFogVersion) {
           const wx0 = cx * CHUNK_SIZE;
           const wy0 = cy * CHUNK_SIZE;
           const pad = 120;
@@ -514,6 +529,8 @@ function renderSmoothTerrain(ctx, state, startX, endX, startY, endY, time) {
             entry = bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern);
             terrainChunkCache.set(key, entry);
             rebakedThisFrame++;
+          } else {
+            entry.fogVersion = curFogVersion;
           }
         }
         entry.lastUsed = now;

@@ -707,20 +707,10 @@ export function drawSettler(ctx, wx, wy, s, time) {
     return;
   }
 
-  const c = getRoleCostume(s, fInfo);
-  const skin = '#fad4a8';
-  const skinOutline = '#6e4526';
-  const hairCol = c.isFemale
-    ? (s.id % 4 === 0 ? '#d9a145' : s.id % 4 === 1 ? '#a34824' : s.id % 4 === 2 ? '#593317' : '#2e1c0f')
-    : (s.id % 4 === 0 ? '#b5742f' : s.id % 4 === 1 ? '#5e3819' : s.id % 4 === 2 ? '#332011' : '#855327');
-
-  // Full-body kinematic coordination: compute spine pitch, knee crouch, and hand targets!
-  const rig = computeActionRig(s, time, phase, isMoving);
-
   const isChild = s.role === 'child';
   const charScale = isChild ? 0.63 : 0.88;
   const bob = isMoving ? Math.abs(Math.sin(phase)) * (isChild ? 2.1 : 1.25) : Math.sin(time * (isChild ? 4.2 : 2.1) + s.id) * (isChild ? 0.65 : 0.22);
-  const hipY = -8.6 - bob + rig.crouch;
+  const hipY = -8.6 - bob;
 
   // V2 PNG Human Sprites (Villager & Soldier) — with horizontal flip, stride bob/tilt, and carried goods!
   const spriteFlip = s.state === 'fighting'
@@ -740,6 +730,14 @@ export function drawSettler(ctx, wx, wy, s, time) {
   );
 
   if (!usedHumanPng) {
+    const c = getRoleCostume(s, fInfo);
+    const skin = '#fad4a8';
+    const skinOutline = '#6e4526';
+    const hairCol = c.isFemale
+      ? (s.id % 4 === 0 ? '#d9a145' : s.id % 4 === 1 ? '#a34824' : s.id % 4 === 2 ? '#593317' : '#2e1c0f')
+      : (s.id % 4 === 0 ? '#b5742f' : s.id % 4 === 1 ? '#5e3819' : s.id % 4 === 2 ? '#332011' : '#855327');
+    const rig = computeActionRig(s, time, phase, isMoving);
+    const fbHipY = hipY + rig.crouch;
     const isBlinking = ((time * 1.05 + s.id * 1.73) % 4.3) < 0.14;
     const isHurt = s.hitFlash > 0;
 
@@ -747,9 +745,9 @@ export function drawSettler(ctx, wx, wy, s, time) {
     ctx.scale(flipX * charScale, charScale);
 
     if (view === 'side') {
-      renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, isBlinking, isHurt, time);
+      renderSideHuman(ctx, s, fInfo, c, rig, phase, isMoving, fbHipY, skin, skinOutline, hairCol, isBlinking, isHurt, time);
     } else {
-      renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, hipY, skin, skinOutline, hairCol, view === 'back', isBlinking, isHurt, time);
+      renderFrontBackHuman(ctx, s, fInfo, c, rig, phase, isMoving, fbHipY, skin, skinOutline, hairCol, view === 'back', isBlinking, isHurt, time);
     }
 
     ctx.restore(); // undo flipX
