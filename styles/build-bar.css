@@ -1,51 +1,150 @@
-/* ===== Bottom build bar ===== */
+/* ===== Unified Top Bar Build Strip & Dropdown Menu (bottom bar hidden!) ===== */
+.top-build-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  pointer-events: auto;
+}
 #build-bar {
-  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
-  display: flex; gap: 8px; padding: 8px 10px; z-index: 30;
-  background: linear-gradient(#6b4a2a, #4a3119); border: 2px solid #2b1c0e; border-radius: 14px;
-  box-shadow: 0 4px 14px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,220,160,.35);
+  position: static;
+  transform: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 !important;
+  border: none !important;
+  background: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+  z-index: 30;
+  pointer-events: auto;
 }
 .build-bar-btn {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px;
-  padding: 6px 12px; cursor: pointer; font-weight: 700; color: #fff0c8;
-  background: linear-gradient(#8a6238, #5e4120); border: 2px solid #2b1c0e; border-radius: 10px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 7px !important;
+  cursor: pointer;
+  font-weight: 700;
+  color: #fff0c8;
+  white-space: nowrap;
 }
 .build-bar-btn:hover { filter: brightness(1.15); }
-.build-bar-btn.active { background: linear-gradient(#d9a441, #a8761f); color: #2b1c0e; }
-.build-bar-btn .bb-icon { font-size: 22px; line-height: 1; }
-.build-bar-btn .bb-lbl { font-size: 12px; letter-spacing: .5px; }
+.build-bar-btn.active { color: #2b1c0e; }
+.build-bar-btn .bb-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.build-bar-btn .bb-lbl {
+  font-size: 11px;
+  letter-spacing: .3px;
+}
+
+#game-menu-dropdown {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  z-index: 46;
+  min-width: 210px;
+  padding: 6px 8px;
+}
+#game-menu-dropdown.hidden { display: none !important; }
+.gm-label {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #e8cfa0;
+  margin: 0 0 4px 2px;
+}
+.gm-speed-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.gm-speed-row .hud-btn {
+  padding: 1px 4px;
+  font-size: 12px;
+  text-align: center;
+}
+.gm-sep {
+  height: 1px;
+  background: rgba(255, 224, 150, 0.28);
+  margin: 7px 0;
+}
+.gm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gm-list .hud-btn {
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+.mob-only { display: none !important; }
+
 #build-bar-panel {
-  position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%);
-  z-index: 31; max-width: min(760px, 94vw); max-height: 60vh; overflow: auto; padding: 10px 12px;
+  position: fixed;
+  left: 50%;
+  top: 66px;
+  bottom: auto;
+  transform: translateX(-50%);
+  z-index: 35;
+  width: min(740px, 94vw);
+  max-width: min(740px, 94vw);
+  max-height: calc(100vh - 86px);
+  overflow: auto;
+  padding: 8px 10px;
 }
 #build-bar-panel.hidden, #place-banner.hidden { display: none; }
-#build-bar-panel .bbp-title { font-weight: 800; color: #fff0c8; margin-bottom: 6px; }
+#build-bar-panel .bbp-title { font-weight: 800; color: #fff0c8; margin-bottom: 6px; font-size: 13px; }
 #build-bar-panel .bbp-cost { font-size: 11px; color: #fff0c8; text-align: center; }
 #place-banner {
-  position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: 31;
-  background: rgba(40,28,14,.9); color: #fff0c8; padding: 8px 16px; border-radius: 10px;
-  border: 2px solid #2b1c0e; font-size: 14px;
+  position: fixed;
+  left: 50%;
+  top: 66px;
+  bottom: auto;
+  transform: translateX(-50%);
+  z-index: 34;
+  max-width: 94vw;
+  text-align: center;
+  color: #fff0c8;
+  padding: 6px 14px;
+  font-size: 13px;
 }
 #place-banner .dot-g { color: #5be86a; font-weight: 800; }
 
 /* Unlock badges, locked tiles & hover tooltips */
-.build-bar-btn { position: relative; }
 .build-bar-btn.cat-locked { opacity: 0.72; }
 .build-bar-btn .bb-lock {
-  position: absolute; top: 3px; right: 5px; font-size: 11px; line-height: 1;
+  position: absolute; top: -2px; right: 0px; font-size: 10px; line-height: 1;
 }
 .bbp-count { font-size: 11px; font-weight: 600; color: #e2cfa4; opacity: 0.85; margin-left: 4px; }
-.build-icon-tile { position: relative; }
+.build-icon-tile {
+  position: relative;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
 .build-icon-tile.locked { opacity: 0.56; cursor: not-allowed; }
 .build-icon-tile.locked .build-thumb { filter: grayscale(0.85) brightness(0.72); }
 .build-icon-tile.locked:hover { opacity: 0.78; }
 .build-tile-lock {
-  position: absolute; top: 4px; right: 5px; font-size: 12px; line-height: 1;
+  position: absolute; top: 3px; right: 4px; font-size: 11px; line-height: 1;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8));
 }
 #build-bar-tooltip {
-  position: fixed; z-index: 42; pointer-events: none;
-  max-width: 260px; padding: 8px 11px; font-size: 12px; line-height: 1.35;
+  position: fixed; z-index: 48; pointer-events: none;
+  max-width: min(260px, 88vw); padding: 6px 9px; font-size: 12px; line-height: 1.35;
 }
 .bbt-title { font-weight: 800; color: #fff2c6; font-size: 13px; margin-bottom: 3px; }
 .bbt-desc { color: #e8dab9; font-size: 11px; margin-bottom: 4px; }
@@ -56,4 +155,115 @@
 .bbt-req-item { font-size: 11px; font-weight: 600; }
 .bbt-req-item.met { color: #84eb8e; }
 .bbt-req-item.miss { color: #ffb969; }
+
+/* ===== Mobile / iPhone responsive layout (390px+ crisp single-row top bar!) ===== */
+@media (max-width: 768px) {
+  #minimap-panel { display: none !important; }
+  .desk-only { display: none !important; }
+  .mob-only { display: block !important; }
+
+  #top-bar {
+    top: 4px !important;
+    left: 4px !important;
+    right: 4px !important;
+    padding: 0 2px !important;
+    gap: 3px !important;
+    border-width: 6px !important;
+    border-image-width: 6px !important;
+    height: auto !important;
+    min-height: 44px;
+    justify-content: space-between;
+  }
+  .brand-cluster { padding: 0 2px !important; min-width: 0; }
+  .brand-cluster .brand-text { display: none !important; }
+  .brand-medallion { width: 28px !important; height: 28px !important; font-size: 15px !important; }
+
+  #build-bar { gap: 2px; }
+  .build-bar-btn {
+    flex-direction: column;
+    gap: 1px;
+    padding: 1px 3px !important;
+    border-width: 5px !important;
+    border-image-width: 5px !important;
+  }
+  .build-bar-btn .bb-thumb { width: 22px; height: 22px; }
+  .build-bar-btn .bb-lbl { font-size: 8.5px; letter-spacing: 0; line-height: 1; }
+
+  #btn-game-menu {
+    padding: 2px 5px !important;
+    font-size: 11px !important;
+    border-width: 5px !important;
+    border-image-width: 5px !important;
+    white-space: nowrap;
+  }
+  #game-menu-dropdown { top: 58px; right: 6px; min-width: 185px; }
+
+  #build-bar-panel {
+    top: 58px;
+    width: calc(100vw - 10px);
+    max-width: calc(100vw - 10px);
+    max-height: calc(100vh - 68px);
+    padding: 2px 4px !important;
+    border-width: 8px !important;
+    border-image-width: 8px !important;
+  }
+  #build-bar-panel .bbp-title { font-size: 11px; margin-bottom: 4px; }
+  #build-bar-panel .build-grid.compact {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+  }
+  #build-bar-panel .build-icon-tile {
+    padding: 3px 2px !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+  }
+  #build-bar-panel .build-tile-header {
+    display: block !important;
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+    font-weight: 700 !important;
+    color: #fff4d2 !important;
+    text-align: center !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    word-break: break-word !important;
+    max-width: 100% !important;
+    margin-bottom: 2px !important;
+  }
+  #build-bar-panel .build-tile-img-wrap {
+    height: 36px !important;
+    width: 100% !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  #build-bar-panel .build-thumb {
+    max-height: 34px !important;
+    max-width: 44px !important;
+    width: auto !important;
+    height: auto !important;
+  }
+  #build-bar-panel .bbp-cost {
+    font-size: 9px !important;
+    line-height: 1.1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 2px !important;
+  }
+  #place-banner, #road-banner {
+    top: 58px !important;
+    width: calc(100vw - 12px);
+    font-size: 11px !important;
+    padding: 4px 8px !important;
+  }
+  #context-popup {
+    max-width: calc(100vw - 16px) !important;
+  }
+}
 

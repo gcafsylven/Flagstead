@@ -268,6 +268,16 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
 
   const fogPass = [];
 
+  const getVertLit = (gx, gy) => {
+    const elev = map.elevation[map.idx(gx, gy)];
+    const eL = gx > 0 ? map.elevation[map.idx(gx - 1, gy)] : elev;
+    const eR = gx < map.width - 1 ? map.elevation[map.idx(gx + 1, gy)] : elev;
+    const eU = gy > 0 ? map.elevation[map.idx(gx, gy - 1)] : elev;
+    const eD = gy < map.height - 1 ? map.elevation[map.idx(gx, gy + 1)] : elev;
+    // NW sun shines toward SE (+x, +y): lit > 0 sunlit NW slope, lit < 0 shaded SE backslope
+    return (eR - eL) * 0.56 + (eD - eU) * 0.78;
+  };
+
   const drawTri = (ax, ay, bx, by, cx2, cy2) => {
     const ia = map.idx(ax, ay);
     const ib = map.idx(bx, by);
@@ -293,15 +303,90 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
     const ta = map.terrain[ia];
     const tb = map.terrain[ib];
     const tc = map.terrain[ic];
+    const allWater = isWaterTerrain(ta) && isWaterTerrain(tb) && isWaterTerrain(tc);
+    const isMountain = ta === TERRAIN.MOUNTAIN || tb === TERRAIN.MOUNTAIN || tc === TERRAIN.MOUNTAIN;
     let fill = grassFill;
     if (ta === TERRAIN.DEEP_WATER && tb === TERRAIN.DEEP_WATER && tc === TERRAIN.DEEP_WATER) {
       fill = '#144884';
-    } else if (isWaterTerrain(ta) && isWaterTerrain(tb) && isWaterTerrain(tc)) {
+    } else if (allWater) {
       fill = '#2a7eb6';
     } else if (rockPattern && ta === TERRAIN.MOUNTAIN && tb === TERRAIN.MOUNTAIN && tc === TERRAIN.MOUNTAIN) {
       fill = rockPattern;
     }
     drawDisplacedTriangle(cctx, ua, va, ya, ub, vb, yb, uc, vc, yc, fill);
+
+    // True per-triangle 3D directional height shading (crisp Settlers-2 rolling hills & blue-slate mountain valleys!)
+    if (!allWater) {
+      const litA = getVertLit(ax, ay);
+      const litB = getVertLit(bx, by);
+      const litC = getVertLit(cx2, cy2);
+      const avgLit = (litA + litB + litC) / 3;
+      if (Math.abs(litA) > 0.05 || Math.abs(litB) > 0.05 || Math.abs(litC) > 0.05) {
+        const shadeCol = isMountain ? [72, 90, 122] : [76, 108, 62];
+        const shadeScale = isMountain ? 0.42 : 0.34;
+        const sunScale = isMountain ? 0.36 : 0.28;
+        // Blend smoothly between dark & bright vertices via linear gradient across the triangle
+        const verts = [
+          { x: ua, y: ya, l: litA },
+          { x: ub, y: yb, l: litB },
+          { x: uc, y: yc, l: litC },
+        ];
+        verts.sort((p, q) => p.l - q.l);
+        const vMin = verts[0];
+        const vMax = verts[2];
+        const cx = (ua + ub + uc) / 3;
+        const cy = (ya + yb + yc) / 3;
+        const exp = (x, y) => {
+          const dx = x - cx, dy = y - cy;
+          const len = Math.hypot(dx, dy) || 1;
+          return [x + (dx / len) * 0.65, y + (dy / len) * 0.65];
+        };
+        const [e0x, e0y] = exp(ua, ya);
+        const [e1x, e1y] = exp(ub, yb);
+        const [e2x, e2y] = exp(uc, yc);
+
+        cctx.beginPath();
+        cctx.moveTo(e0x, e0y);
+        cctx.lineTo(e1x, e1y);
+        cctx.lineTo(e2x, e2y);
+        cctx.closePath();
+
+        if (avgLit >= 0) {
+          cctx.globalCompositeOperation = 'soft-light';
+          const a0 = Math.max(0, Math.min(0.68, vMin.l * sunScale));
+          const a1 = Math.max(0, Math.min(0.68, vMax.l * sunScale));
+          if (Math.hypot(vMax.x - vMin.x, vMax.y - vMin.y) > 1 && Math.abs(a1 - a0) > 0.02) {
+            const g = cctx.createLinearGradient(vMin.x, vMin.y, vMax.x, vMax.y);
+            g.addColorStop(0, `rgba(255,250,202,${a0.toFixed(3)})`);
+            g.addColorStop(1, `rgba(255,250,202,${a1.toFixed(3)})`);
+            cctx.fillStyle = g;
+          } else {
+            cctx.fillStyle = `rgba(255,250,202,${((a0 + a1) * 0.5).toFixed(3)})`;
+          }
+          cctx.fill();
+        } else {
+          cctx.globalCompositeOperation = 'multiply';
+          const s0 = Math.max(0, Math.min(0.76, -vMin.l * shadeScale));
+          const s1 = Math.max(0, Math.min(0.76, -vMax.l * shadeScale));
+          const c0r = Math.round(255 + (shadeCol[0] - 255) * s0);
+          const c0g = Math.round(255 + (shadeCol[1] - 255) * s0);
+          const c0b = Math.round(255 + (shadeCol[2] - 255) * s0);
+          const c1r = Math.round(255 + (shadeCol[0] - 255) * s1);
+          const c1g = Math.round(255 + (shadeCol[1] - 255) * s1);
+          const c1b = Math.round(255 + (shadeCol[2] - 255) * s1);
+          if (Math.hypot(vMax.x - vMin.x, vMax.y - vMin.y) > 1 && Math.abs(s0 - s1) > 0.02) {
+            const g = cctx.createLinearGradient(vMin.x, vMin.y, vMax.x, vMax.y);
+            g.addColorStop(0, `rgb(${c0r},${c0g},${c0b})`);
+            g.addColorStop(1, `rgb(${c1r},${c1g},${c1b})`);
+            cctx.fillStyle = g;
+          } else {
+            cctx.fillStyle = `rgb(${c0r},${c0g},${c0b})`;
+          }
+          cctx.fill();
+        }
+        cctx.globalCompositeOperation = 'source-over';
+      }
+    }
   };
 
   // Back-to-front row-by-row 3D heightfield rendering:
@@ -385,48 +470,62 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
           cctx.globalCompositeOperation = 'source-over';
           cctx.globalAlpha = 1.0;
 
-          // Subtle hand-painted grass-blade V-tufts, clover, dried-straw & limestone micro-flecks
-          if (rVal > 0.16) {
-            const specks = rVal > 0.68 ? 5 : rVal > 0.40 ? 3 : 1;
+          // Subtle hand-painted grass-blade V-tufts, colorful Settlers-2 wildflowers & loam micro-flecks
+          if (rVal > 0.12) {
+            const specks = rVal > 0.62 ? 6 : rVal > 0.34 ? 4 : 2;
             for (let k = 0; k < specks; k++) {
               const sk = Math.imul(h ^ (k * 2654435761), 1597334677) >>> 0;
               const sx = pos.wx + ((sk & 0xff) / 255 - 0.5) * (TILE_W * 0.92);
               const sy = pos.wy + (((sk >>> 8) & 0xff) / 255 - 0.5) * (TILE_H * 0.95);
-              const kind = (sk >>> 16) & 7;
-              if (kind < 2) {
+              const kind = (sk >>> 16) & 15;
+              if (kind < 3) {
                 // Crisp sunlit grass-blade V-tuft
-                cctx.strokeStyle = 'rgba(148, 186, 78, 0.42)';
+                cctx.strokeStyle = 'rgba(148, 186, 78, 0.44)';
                 cctx.lineWidth = 0.9;
                 cctx.beginPath();
                 cctx.moveTo(sx - 1.4, sy - 2.2);
                 cctx.lineTo(sx, sy + 0.8);
                 cctx.lineTo(sx + 1.5, sy - 1.9);
                 cctx.stroke();
-              } else if (kind === 2) {
+              } else if (kind < 5) {
                 // Deep emerald under-blade tuft
-                cctx.strokeStyle = 'rgba(42, 70, 26, 0.36)';
+                cctx.strokeStyle = 'rgba(40, 68, 24, 0.40)';
                 cctx.lineWidth = 1.0;
                 cctx.beginPath();
                 cctx.moveTo(sx - 1.3, sy - 2.0);
                 cctx.lineTo(sx, sy + 0.7);
                 cctx.lineTo(sx + 1.3, sy - 2.2);
                 cctx.stroke();
-              } else if (kind < 5) {
+              } else if (kind < 8) {
                 cctx.fillStyle = 'rgba(182, 168, 92, 0.32)'; // dry straw / golden tuft
                 cctx.fillRect(sx, sy, 2.0, 1.0);
-              } else if (kind === 5) {
-                cctx.fillStyle = 'rgba(196, 188, 162, 0.36)'; // minute pebble
+              } else if (kind === 8) {
+                cctx.fillStyle = 'rgba(196, 188, 162, 0.38)'; // minute pebble
                 cctx.beginPath();
                 cctx.arc(sx, sy, 0.9, 0, Math.PI * 2);
                 cctx.fill();
-              } else if (kind === 6) {
-                cctx.fillStyle = 'rgba(242, 232, 182, 0.40)'; // tiny daisy/clover fleck
+              } else if (kind === 9 || kind === 10) {
+                // Tiny Settlers-2 style colorful wildflower blossom!
+                const fc = ((sk >>> 24) & 3);
+                cctx.fillStyle = fc === 0
+                  ? 'rgba(248, 242, 208, 0.82)'   // daisy white
+                  : fc === 1
+                    ? 'rgba(248, 208, 78, 0.82)'  // buttercup yellow
+                    : fc === 2
+                      ? 'rgba(240, 148, 178, 0.78)' // soft wild rose pink
+                      : 'rgba(186, 152, 232, 0.78)'; // lavender violet
                 cctx.beginPath();
-                cctx.arc(sx, sy, 0.85, 0, Math.PI * 2);
+                cctx.arc(sx, sy, 1.05, 0, Math.PI * 2);
+                cctx.fill();
+              } else if (kind === 11) {
+                // Tiny green leafy clover tuft
+                cctx.fillStyle = 'rgba(54, 96, 36, 0.45)';
+                cctx.beginPath();
+                cctx.arc(sx, sy, 1.35, 0, Math.PI * 2);
                 cctx.fill();
               } else {
-                cctx.fillStyle = 'rgba(104, 84, 56, 0.28)'; // loam speck
-                cctx.fillRect(sx, sy, 2.2, 1.2);
+                cctx.fillStyle = 'rgba(128, 102, 66, 0.34)'; // warm dry-earth loam speck
+                cctx.fillRect(sx, sy, 2.4, 1.3);
               }
             }
           }
@@ -435,21 +534,11 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
         const eR = x < map.width - 1 ? map.elevation[map.idx(x + 1, y)] : elev;
         const eU = y > 0 ? map.elevation[map.idx(x, y - 1)] : elev;
         const eD = y < map.height - 1 ? map.elevation[map.idx(x, y + 1)] : elev;
-        // NW sun shines toward SE (+x, +y):
-        //   lit > 0 => elevation rises going SE (NW-facing uphill slope -> SUNLIT!)
-        //   lit < 0 => elevation falls going SE (SE-facing downhill backslope -> SHADED!)
-        const lit = (eR - eL) * 0.46 + (eD - eU) * 0.58;
+        // Per-triangle Gouraud shader handles directional slope lighting cleanly; keep subtle crest/valley AO!
         const crest = elev - (eL + eR + eU + eD) * 0.25;
-        const mag = Math.abs(lit);
-        if (mag > 0.10) {
-          cctx.globalCompositeOperation = lit > 0 ? 'soft-light' : 'multiply';
-          cctx.globalAlpha = Math.min(1.0, Math.pow((mag - 0.08) * 0.68, 0.85));
-          const st = lit > 0 ? stamps.sunLight : stamps.hillShadow;
-          if (st) cctx.drawImage(st, pos.wx - shadeRx, pos.wy - shadeRy, shadeRx * 2, shadeRy * 2);
-        }
         if (Math.abs(crest) > 0.14) {
           cctx.globalCompositeOperation = crest > 0 ? 'soft-light' : 'multiply';
-          cctx.globalAlpha = Math.min(0.85, (Math.abs(crest) - 0.12) * 0.72);
+          cctx.globalAlpha = Math.min(0.75, (Math.abs(crest) - 0.12) * 0.65);
           const st = crest > 0 ? stamps.crestGlow : stamps.valleyAO;
           if (st) cctx.drawImage(st, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
         }

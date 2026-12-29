@@ -11,7 +11,7 @@
     <!-- Main Isometric World Canvas -->
     <canvas id="world-canvas"></canvas>
 
-    <!-- Integrated Roman Top HUD -->
+    <!-- Unified Classic Top Bar (Home + Build Icons + Manage/Stock + Menu) -->
     <header id="top-bar">
       <div class="hud-cluster brand-cluster" id="btn-home" title="Center on Headquarters (H)">
         <div class="brand-medallion">🏛</div>
@@ -21,26 +21,39 @@
         </div>
       </div>
 
+      <div id="top-build-bar" class="top-build-bar" aria-label="Build Categories"></div>
+
       <div id="resource-strip" class="hud-cluster resource-strip" title="Click to open Imperial Stock (I)">
         <!-- Populated dynamically with illustrated resource icons -->
       </div>
 
       <div class="hud-cluster top-controls">
-        <div class="speed-group">
-          <button class="hud-btn" id="btn-pause" title="Pause (P)">⏸</button>
-          <button class="hud-btn active" id="btn-speed-1" title="Normal Speed (1)">1×</button>
-          <button class="hud-btn" id="btn-speed-2" title="Fast Speed (2)">2×</button>
-          <button class="hud-btn" id="btn-speed-4" title="Ultra Speed (3)">4×</button>
-        </div>
+        <button class="hud-btn desk-only" id="btn-manage" title="Distribution, Transport & Military Settings (M)">⚖ Manage</button>
+        <button class="hud-btn desk-only" id="btn-inventory" title="Headquarters Stock & Economy (I)">📦 Stock</button>
         <button class="hud-btn active" id="btn-sites" title="Toggle Build Site Icons (Space)">🏗 Sites</button>
-        <button class="hud-btn" id="btn-manage" title="Distribution, Transport & Military Settings (M)">⚖ Manage</button>
-        <button class="hud-btn" id="btn-inventory" title="Headquarters Stock & Economy (I)">📦 Stock</button>
-        <button class="hud-btn" id="btn-fog" title="Toggle Fog of War (F)">☁ Fog</button>
-        <button class="hud-btn" id="btn-mute" title="Toggle Sound">🔊</button>
-        <button class="hud-btn" id="btn-save" title="Save Game">💾</button>
-        <button class="hud-btn" id="btn-menu" title="New Map / Scenarios">🗺 Maps</button>
+        <button class="hud-btn" id="btn-game-menu" title="Game Menu (Speed, Fog, Sound, Save, Maps)">☰ Menu</button>
       </div>
     </header>
+
+    <!-- Dropdown Game Menu (Speed, Fog, Sound, Save, Maps + Mobile Manage/Stock) -->
+    <div id="game-menu-dropdown" class="wood-panel hidden" role="menu">
+      <div class="gm-label">Game Speed</div>
+      <div class="speed-group gm-speed-row">
+        <button class="hud-btn" id="btn-pause" title="Pause (P)">⏸</button>
+        <button class="hud-btn active" id="btn-speed-1" title="Normal Speed (1)">1×</button>
+        <button class="hud-btn" id="btn-speed-2" title="Fast Speed (2)">2×</button>
+        <button class="hud-btn" id="btn-speed-4" title="Ultra Speed (3)">4×</button>
+      </div>
+      <div class="gm-sep"></div>
+      <div class="gm-list">
+        <button class="hud-btn mob-only" id="btn-manage-mob">⚖ Manage</button>
+        <button class="hud-btn mob-only" id="btn-inventory-mob">📦 Stock</button>
+        <button class="hud-btn" id="btn-fog" title="Toggle Fog of War (F)">☁ Fog of War</button>
+        <button class="hud-btn" id="btn-mute" title="Toggle Sound">🔊 Sound On</button>
+        <button class="hud-btn" id="btn-save" title="Save Game">💾 Save Game</button>
+        <button class="hud-btn" id="btn-menu" title="New Map / Scenarios">🗺 Maps / New</button>
+      </div>
+    </div>
 
     <!-- Floating Toast Notifications (visible even when Advisor panel is hidden) -->
     <div id="toast-container" aria-live="polite"></div>

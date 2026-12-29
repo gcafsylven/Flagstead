@@ -311,48 +311,48 @@ function samplePremul(rgba, w, h, fx, fy) {
   ];
 }
 
-// Whisper-subtle outer-tip branch clusters (ampX = 0.55..1.05 px, ampY = 0.05..0.14 px, rot = 0.22..0.42°)
-// Tightened radii keep inner canopy bulk calm & rock-solid so trees never induce seasickness!
+// Gentle visible outer-tip branch clusters (ampX = 2.4..3.8 px, ampY = 0.25..0.55 px, rot = 0.55..0.95°)
+// Distinct per-branch phases create natural rustling while trunks & roots stay strictly locked (0 px)!
 const CLUSTER_SPECS = {
   birch: [
-    { cx: 0.50, cy: 0.13, rx: 0.17, ry: 0.11, px: 0.50, py: 0.26, ampX: 0.72, ampY: 0.08, rotDeg: 0.30, phase: 0.00 },
-    { cx: 0.66, cy: 0.22, rx: 0.14, ry: 0.10, px: 0.54, py: 0.30, ampX: 0.85, ampY: 0.10, rotDeg: 0.34, phase: 1.15 },
-    { cx: 0.34, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.46, py: 0.29, ampX: 0.82, ampY: 0.09, rotDeg: 0.32, phase: 2.30 },
-    { cx: 0.27, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.41, py: 0.38, ampX: 0.92, ampY: 0.11, rotDeg: 0.38, phase: 3.45 },
-    { cx: 0.74, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.59, py: 0.40, ampX: 0.90, ampY: 0.11, rotDeg: 0.36, phase: 4.50 },
-    { cx: 0.26, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.40, py: 0.48, ampX: 1.00, ampY: 0.13, rotDeg: 0.40, phase: 5.45 },
-    { cx: 0.72, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.59, py: 0.48, ampX: 0.98, ampY: 0.12, rotDeg: 0.38, phase: 0.72 },
+    { cx: 0.50, cy: 0.13, rx: 0.17, ry: 0.11, px: 0.50, py: 0.26, ampX: 2.50, ampY: 0.28, rotDeg: 0.65, phase: 0.00 },
+    { cx: 0.66, cy: 0.22, rx: 0.14, ry: 0.10, px: 0.54, py: 0.30, ampX: 2.95, ampY: 0.36, rotDeg: 0.78, phase: 1.15 },
+    { cx: 0.34, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.46, py: 0.29, ampX: 2.85, ampY: 0.34, rotDeg: 0.74, phase: 2.30 },
+    { cx: 0.27, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.41, py: 0.38, ampX: 3.30, ampY: 0.42, rotDeg: 0.85, phase: 3.45 },
+    { cx: 0.74, cy: 0.36, rx: 0.14, ry: 0.11, px: 0.59, py: 0.40, ampX: 3.20, ampY: 0.40, rotDeg: 0.82, phase: 4.50 },
+    { cx: 0.26, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.40, py: 0.48, ampX: 3.60, ampY: 0.48, rotDeg: 0.90, phase: 5.45 },
+    { cx: 0.72, cy: 0.53, rx: 0.14, ry: 0.13, px: 0.59, py: 0.48, ampX: 3.45, ampY: 0.46, rotDeg: 0.86, phase: 0.72 },
   ],
   oak: [
-    { cx: 0.49, cy: 0.16, rx: 0.19, ry: 0.11, px: 0.49, py: 0.30, ampX: 0.65, ampY: 0.07, rotDeg: 0.26, phase: 0.20 },
-    { cx: 0.30, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.43, py: 0.33, ampX: 0.74, ampY: 0.08, rotDeg: 0.28, phase: 1.35 },
-    { cx: 0.68, cy: 0.22, rx: 0.15, ry: 0.10, px: 0.56, py: 0.34, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 2.48 },
-    { cx: 0.18, cy: 0.35, rx: 0.13, ry: 0.11, px: 0.35, py: 0.40, ampX: 0.88, ampY: 0.10, rotDeg: 0.34, phase: 3.60 },
-    { cx: 0.17, cy: 0.50, rx: 0.13, ry: 0.11, px: 0.34, py: 0.49, ampX: 0.82, ampY: 0.11, rotDeg: 0.32, phase: 4.72 },
-    { cx: 0.81, cy: 0.38, rx: 0.13, ry: 0.11, px: 0.64, py: 0.42, ampX: 0.86, ampY: 0.10, rotDeg: 0.34, phase: 5.58 },
-    { cx: 0.76, cy: 0.53, rx: 0.14, ry: 0.11, px: 0.61, py: 0.52, ampX: 0.80, ampY: 0.11, rotDeg: 0.30, phase: 0.90 },
+    { cx: 0.49, cy: 0.16, rx: 0.19, ry: 0.11, px: 0.49, py: 0.30, ampX: 2.40, ampY: 0.26, rotDeg: 0.58, phase: 0.20 },
+    { cx: 0.30, cy: 0.21, rx: 0.14, ry: 0.10, px: 0.43, py: 0.33, ampX: 2.75, ampY: 0.32, rotDeg: 0.66, phase: 1.35 },
+    { cx: 0.68, cy: 0.22, rx: 0.15, ry: 0.10, px: 0.56, py: 0.34, ampX: 2.85, ampY: 0.34, rotDeg: 0.70, phase: 2.48 },
+    { cx: 0.18, cy: 0.35, rx: 0.13, ry: 0.11, px: 0.35, py: 0.40, ampX: 3.25, ampY: 0.40, rotDeg: 0.80, phase: 3.60 },
+    { cx: 0.17, cy: 0.50, rx: 0.13, ry: 0.11, px: 0.34, py: 0.49, ampX: 3.05, ampY: 0.42, rotDeg: 0.76, phase: 4.72 },
+    { cx: 0.81, cy: 0.38, rx: 0.13, ry: 0.11, px: 0.64, py: 0.42, ampX: 3.15, ampY: 0.38, rotDeg: 0.78, phase: 5.58 },
+    { cx: 0.76, cy: 0.53, rx: 0.14, ry: 0.11, px: 0.61, py: 0.52, ampX: 2.95, ampY: 0.40, rotDeg: 0.72, phase: 0.90 },
   ],
   pine: [
-    { cx: 0.50, cy: 0.13, rx: 0.13, ry: 0.09, px: 0.50, py: 0.24, ampX: 0.70, ampY: 0.05, rotDeg: 0.32, phase: 0.00 },
-    { cx: 0.40, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.49, py: 0.24, ampX: 0.62, ampY: 0.06, rotDeg: 0.24, phase: 1.05 },
-    { cx: 0.60, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.51, py: 0.24, ampX: 0.62, ampY: 0.06, rotDeg: 0.24, phase: 2.15 },
-    { cx: 0.34, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.49, py: 0.35, ampX: 0.70, ampY: 0.08, rotDeg: 0.28, phase: 3.18 },
-    { cx: 0.66, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.51, py: 0.35, ampX: 0.70, ampY: 0.08, rotDeg: 0.28, phase: 4.22 },
-    { cx: 0.29, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.49, py: 0.46, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 5.10 },
-    { cx: 0.71, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.51, py: 0.46, ampX: 0.78, ampY: 0.09, rotDeg: 0.30, phase: 0.58 },
-    { cx: 0.24, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.48, py: 0.57, ampX: 0.85, ampY: 0.10, rotDeg: 0.32, phase: 1.65 },
-    { cx: 0.76, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.52, py: 0.57, ampX: 0.85, ampY: 0.10, rotDeg: 0.32, phase: 2.82 },
-    { cx: 0.21, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.44, py: 0.67, ampX: 0.76, ampY: 0.09, rotDeg: 0.28, phase: 3.92 },
-    { cx: 0.79, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.56, py: 0.67, ampX: 0.76, ampY: 0.09, rotDeg: 0.28, phase: 5.45 },
+    { cx: 0.50, cy: 0.13, rx: 0.13, ry: 0.09, px: 0.50, py: 0.24, ampX: 2.60, ampY: 0.25, rotDeg: 0.72, phase: 0.00 },
+    { cx: 0.40, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.49, py: 0.24, ampX: 2.40, ampY: 0.26, rotDeg: 0.56, phase: 1.05 },
+    { cx: 0.60, cy: 0.26, rx: 0.11, ry: 0.07, px: 0.51, py: 0.24, ampX: 2.40, ampY: 0.26, rotDeg: 0.56, phase: 2.15 },
+    { cx: 0.34, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.49, py: 0.35, ampX: 2.65, ampY: 0.30, rotDeg: 0.64, phase: 3.18 },
+    { cx: 0.66, cy: 0.37, rx: 0.13, ry: 0.07, px: 0.51, py: 0.35, ampX: 2.65, ampY: 0.30, rotDeg: 0.64, phase: 4.22 },
+    { cx: 0.29, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.49, py: 0.46, ampX: 2.95, ampY: 0.36, rotDeg: 0.72, phase: 5.10 },
+    { cx: 0.71, cy: 0.48, rx: 0.15, ry: 0.08, px: 0.51, py: 0.46, ampX: 2.95, ampY: 0.36, rotDeg: 0.72, phase: 0.58 },
+    { cx: 0.24, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.48, py: 0.57, ampX: 3.20, ampY: 0.40, rotDeg: 0.76, phase: 1.65 },
+    { cx: 0.76, cy: 0.60, rx: 0.17, ry: 0.08, px: 0.52, py: 0.57, ampX: 3.20, ampY: 0.40, rotDeg: 0.76, phase: 2.82 },
+    { cx: 0.21, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.44, py: 0.67, ampX: 2.85, ampY: 0.36, rotDeg: 0.66, phase: 3.92 },
+    { cx: 0.79, cy: 0.71, rx: 0.16, ry: 0.08, px: 0.56, py: 0.67, ampX: 2.85, ampY: 0.36, rotDeg: 0.66, phase: 5.45 },
   ],
   palm: [
-    // Subtle independent outer frond tips only — trunk & coconuts strictly locked!
-    { cx: 0.34, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.50, py: 0.28, ampX: 0.90, ampY: 0.10, rotDeg: 0.38, phase: 0.00 },
-    { cx: 0.66, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.52, py: 0.28, ampX: 0.88, ampY: 0.10, rotDeg: 0.36, phase: 1.40 },
-    { cx: 0.18, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.44, py: 0.32, ampX: 1.02, ampY: 0.14, rotDeg: 0.42, phase: 2.75 },
-    { cx: 0.82, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.58, py: 0.32, ampX: 1.00, ampY: 0.14, rotDeg: 0.40, phase: 4.10 },
-    { cx: 0.22, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.42, py: 0.36, ampX: 0.95, ampY: 0.12, rotDeg: 0.40, phase: 5.20 },
-    { cx: 0.76, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.56, py: 0.36, ampX: 0.95, ampY: 0.12, rotDeg: 0.38, phase: 0.85 },
+    // Graceful independent outer frond tips — trunk & coconuts strictly locked!
+    { cx: 0.34, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.50, py: 0.28, ampX: 3.30, ampY: 0.40, rotDeg: 0.85, phase: 0.00 },
+    { cx: 0.66, cy: 0.14, rx: 0.18, ry: 0.12, px: 0.52, py: 0.28, ampX: 3.20, ampY: 0.38, rotDeg: 0.82, phase: 1.40 },
+    { cx: 0.18, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.44, py: 0.32, ampX: 3.80, ampY: 0.54, rotDeg: 0.95, phase: 2.75 },
+    { cx: 0.82, cy: 0.28, rx: 0.18, ry: 0.12, px: 0.58, py: 0.32, ampX: 3.70, ampY: 0.52, rotDeg: 0.92, phase: 4.10 },
+    { cx: 0.22, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.42, py: 0.36, ampX: 3.45, ampY: 0.46, rotDeg: 0.88, phase: 5.20 },
+    { cx: 0.76, cy: 0.44, rx: 0.16, ry: 0.14, px: 0.56, py: 0.36, ampX: 3.45, ampY: 0.46, rotDeg: 0.86, phase: 0.85 },
   ],
 };
 

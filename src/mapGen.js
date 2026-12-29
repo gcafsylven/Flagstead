@@ -228,24 +228,25 @@ export function createMap(scenario) {
         }
       }
 
-      // Add natural rolling hills, ridges, valleys & gentle terraces on land
+      // Add natural rolling hills, ridges, valleys & gentle terraces on land (Settlers-2 sweeping domes)
       if (h > 0.45) {
         const landMask = smoothstep(Math.min(1, (h - 0.45) / 1.4));
-        const hillWave = (fbm(warpX * 0.068, warpY * 0.068, seed + 733, 3) - 0.48) * 5.2;
-        const ridgeN = 1 - Math.abs(fbm(warpX * 0.092, warpY * 0.092, seed + 1451, 2) * 2 - 1);
-        const ridgeLift = (ridgeN * ridgeN - 0.30) * 2.8;
+        const hillWave = (fbm(warpX * 0.056, warpY * 0.056, seed + 733, 3) - 0.47) * 6.5;
+        const ridgeN = 1 - Math.abs(fbm(warpX * 0.078, warpY * 0.078, seed + 1451, 2) * 2 - 1);
+        const ridgeLift = (ridgeN * ridgeN - 0.28) * 3.1;
         h += (hillWave + ridgeLift) * landMask;
         // Gentle natural terracing keeps buildable benches on hilltops & valley floors
-        h += Math.sin(h * 1.45) * 0.22 * landMask;
+        h += Math.sin(h * 1.35) * 0.24 * landMask;
       }
 
-      // Add mountain ridges across the continent
+      // Add multi-peak rolling mountain domes & mine-friendly saddles across the continent
       for (const m of mountainCenters) {
         const d = gridDist(x, y, m.x, m.y);
         if (d < m.r * 1.45) {
           const factor = Math.max(0, 1 - d / (m.r * 1.4));
-          const ridgeNoise = fbm(x * 0.15, y * 0.15, seed + 555, 3);
-          h += Math.pow(factor, 1.55) * (6.2 + ridgeNoise * 4.0);
+          const ridgeNoise = fbm(x * 0.13, y * 0.13, seed + 555, 3);
+          const dome = Math.sin(factor * Math.PI * 0.5);
+          h += (Math.pow(factor, 1.45) * 5.8) + dome * (ridgeNoise * 4.4);
         }
       }
 
@@ -384,6 +385,29 @@ export function createMap(scenario) {
         if ((adjLand && shoal > 0.34) || (!adjLand && shoal > 0.56)) {
           fishAmount[i] = 7 + Math.floor(rng() * 10); // 7..16 fish per rich spot
         }
+      }
+    }
+  }
+
+  // Guarantee abundant visible fish shoals in the coastal ocean right below/around the player's base!
+  for (let y = Math.max(0, playerStart.y - 2); y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = idx(x, y);
+      if (terrain[i] !== TERRAIN.WATER) continue;
+      if (gridDist(x, y, playerStart.x, playerStart.y) > 22) continue;
+      let nearShore = false;
+      for (let dy = -3; dy <= 3 && !nearShore; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < width && ny < height && !isWaterTerrain(terrain[idx(nx, ny)])) {
+            nearShore = true;
+            break;
+          }
+        }
+      }
+      if (nearShore && rng() < 0.85) {
+        fishAmount[i] = Math.max(fishAmount[i], 13 + Math.floor(rng() * 6));
       }
     }
   }

@@ -259,6 +259,7 @@ class FlagsteadApp {
         e.preventDefault();
         this.toggleSites();
       } else if (k === 'escape') {
+        this.ui.closeGameMenu();
         if (this.uiState.placeType || this.buildBar.openSize !== null) {
           e.preventDefault();
           this.cancelPlacement();
@@ -525,6 +526,7 @@ class FlagsteadApp {
   }
 
   handleWorldClick(clientX, clientY) {
+    this.ui.closeGameMenu();
     this.buildBar.togglePanel(null);
     this.lastMouse = { x: clientX, y: clientY };
     const v = pickVertex(this.state, this.camera, clientX, clientY, this.canvasW, this.canvasH, this.uiState.roadMode);

@@ -274,12 +274,16 @@ function makeGrassLike(seed, opts) {
     const warm = rng() * 26;
     stampPebble(rgba, rng() * SZ, rng() * SZ, 1.2 + rng() * 2.2, 0.8 + rng() * 1.4, opts.soil[0] + 24 + warm, opts.soil[1] + 20 + warm * 0.8, opts.soil[2] + 14 + warm * 0.6, 0.26 + rng() * 0.20);
   }
-  // Delicate muted daisies / buttercups
+  // Delicate Settlers-2 style colorful meadow micro-blossoms (white, buttercup, pink, lavender)
   for (let k = 0; k < (opts.blooms || 0); k++) {
     const fx = rng() * SZ, fy = rng() * SZ;
-    const isWhite = rng() < 0.68;
-    const cr = isWhite ? 236 : 228, cg = isWhite ? 228 : 194, cb = isWhite ? 188 : 92;
-    stampPebble(rgba, fx, fy, 1.25, 1.05, cr, cg, cb, 0.44);
+    const roll = rng();
+    const cr = roll < 0.36 ? 242 : roll < 0.64 ? 240 : roll < 0.84 ? 236 : 196;
+    const cg = roll < 0.36 ? 236 : roll < 0.64 ? 204 : roll < 0.84 ? 156 : 162;
+    const cb = roll < 0.36 ? 202 : roll < 0.64 ? 86  : roll < 0.84 ? 182 : 228;
+    stampPebble(rgba, fx, fy, 1.35, 1.05, cr, cg, cb, 0.70);
+    // Tiny contrasting bright center dot
+    blendWrap(rgba, fx, fy, roll < 0.36 ? 238 : 252, roll < 0.36 ? 202 : 244, roll < 0.36 ? 88 : 196, 0.58);
   }
   return { width: SZ, height: SZ, rgba };
 }
@@ -318,22 +322,24 @@ function makeRock(seed) {
     const v = y / SZ;
     for (let x = 0; x < SZ; x++) {
       const u = x / SZ;
-      // Layered chiseled alpine granite strata with sunlit ridges & dark fissures
-      const warp = fbm(u, v, 5, 3, seed + 11) * 0.18;
-      const strata = fbm(u + warp, v * 2 % 1, 8, 4, seed);
-      const ridgeRaw = Math.abs(tileNoise(u + warp * 0.6, v + warp * 0.5, 10, seed + 37) - 0.5) * 2;
-      const crevice = Math.pow(ridgeRaw, 0.45);
+      // Crisp dappled alpine mountain cobble & cool-slate scree (inspired by classic Settlers 2 hills!)
+      const warp = fbm(u, v, 5, 3, seed + 11) * 0.14;
+      const strata = fbm(u + warp, (v * 2) % 1, 8, 4, seed);
+      const ridgeRaw = Math.abs(tileNoise(u + warp * 0.5, v + warp * 0.4, 14, seed + 37) - 0.5) * 2;
+      const crevice = Math.pow(ridgeRaw, 0.42);
       const fine = fbm(u, v, 48, 2, seed + 67);
-      const moss = Math.max(0, fbm(u, v, 6, 3, seed + 101) - 0.62) * 2.2;
-      const h = strata * 0.50 + crevice * 0.32 + fine * 0.18;
-      let r = lerp(74, 178, h);
-      let g = lerp(72, 172, h);
-      let b = lerp(68, 160, h);
+      const pebbleNoise = tileNoise(u, v, 56, seed + 149);
+      const h = strata * 0.40 + crevice * 0.28 + fine * 0.16 + pebbleNoise * 0.16;
+      const moss = Math.max(0, fbm(u, v, 6, 3, seed + 101) - 0.66) * 2.1;
+      // Cool blue-slate crevices rising to warm limestone/quartz highlights
+      let r = lerp(74, 198, h);
+      let g = lerp(82, 196, h);
+      let b = lerp(96, 188, h);
       if (moss > 0) {
-        const m = Math.min(0.45, moss);
-        r = lerp(r, 82, m);
-        g = lerp(g, 106, m);
-        b = lerp(b, 58, m);
+        const m = Math.min(0.42, moss);
+        r = lerp(r, 88, m);
+        g = lerp(g, 114, m);
+        b = lerp(b, 62, m);
       }
       const i = (y * SZ + x) * 4;
       rgba[i] = clamp255(r);
@@ -343,11 +349,24 @@ function makeRock(seed) {
     }
   }
   const rng = seededRng(seed + 555);
-  for (let k = 0; k < 260; k++) {
+  // Rich speckled alpine granite cobbles (cool grey-blue shadows + bright quartz tops)
+  for (let k = 0; k < 2200; k++) {
     const px = rng() * SZ, py = rng() * SZ;
-    const rx = 1.6 + rng() * 3.8, ry = 1.1 + rng() * 2.4;
-    const v = 96 + rng() * 82;
-    stampPebble(rgba, px, py, rx, ry, v, v - 3, v - 8, 0.25 + rng() * 0.25);
+    const rx = 1.4 + rng() * 2.8, ry = 1.0 + rng() * 2.0;
+    const roll = rng();
+    if (roll < 0.34) {
+      // Cool slate shadow stone
+      const v = 82 + rng() * 32;
+      stampPebble(rgba, px, py, rx, ry, v, v + 8, v + 22, 0.42 + rng() * 0.24);
+    } else if (roll < 0.72) {
+      // Mid granite cobble
+      const v = 132 + rng() * 34;
+      stampPebble(rgba, px, py, rx, ry, v, v + 2, v + 6, 0.40 + rng() * 0.26);
+    } else {
+      // Bright sunlit quartz/limestone fleck
+      const v = 188 + rng() * 44;
+      stampPebble(rgba, px, py, rx * 0.85, ry * 0.8, v + 6, v + 4, v - 2, 0.38 + rng() * 0.24);
+    }
   }
   return { width: SZ, height: SZ, rgba };
 }
@@ -383,14 +402,14 @@ const textures = {
     dry: [152, 140, 74], moss: [48, 82, 32],
     soil: [104, 84, 52], soilAmt: 0.34,
     bladeDark: [42, 72, 26], bladeLit: [148, 180, 78],
-    blades: 6800, bladeLen: 5.4, clovers: 280, pebbles: 130, blooms: 48,
+    blades: 6800, bladeLen: 5.4, clovers: 280, pebbles: 140, blooms: 92,
   }),
   meadow_tex: makeGrassLike(202, {
     dark: [78, 118, 44], lit: [134, 168, 68],
     dry: [164, 152, 78], moss: [56, 94, 36],
     soil: [110, 90, 56], soilAmt: 0.26,
     bladeDark: [52, 86, 30], bladeLit: [166, 196, 86],
-    blades: 7200, bladeLen: 5.8, clovers: 300, pebbles: 70, blooms: 130,
+    blades: 7200, bladeLen: 5.8, clovers: 300, pebbles: 80, blooms: 190,
   }),
   highland_tex: makeGrassLike(303, {
     dark: [54, 84, 42], lit: [98, 126, 58],

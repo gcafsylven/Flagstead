@@ -52,6 +52,8 @@ export class UIController {
       btnSites: document.getElementById('btn-sites'),
       btnFog: document.getElementById('btn-fog'),
       btnMute: document.getElementById('btn-mute'),
+      btnGameMenu: document.getElementById('btn-game-menu'),
+      gameMenuDropdown: document.getElementById('game-menu-dropdown'),
     };
     this.lastPopupRefresh = 0;
     this.lastHudRefresh = 0;
@@ -69,11 +71,28 @@ export class UIController {
   bindStaticControls() {
     document.getElementById('btn-home').addEventListener('click', () => this.app.centerOnHQ());
     document.getElementById('resource-strip').addEventListener('click', () => this.openInventoryModal());
-    document.getElementById('btn-manage').addEventListener('click', () => this.openManageModal());
-    document.getElementById('btn-inventory').addEventListener('click', () => this.openInventoryModal());
-    document.getElementById('btn-menu').addEventListener('click', () => this.openScenarioModal());
-    document.getElementById('btn-save').addEventListener('click', () => this.app.saveGame());
+    document.getElementById('btn-manage').addEventListener('click', () => { this.closeGameMenu(); this.openManageModal(); });
+    document.getElementById('btn-inventory').addEventListener('click', () => { this.closeGameMenu(); this.openInventoryModal(); });
+    document.getElementById('btn-manage-mob')?.addEventListener('click', () => { this.closeGameMenu(); this.openManageModal(); });
+    document.getElementById('btn-inventory-mob')?.addEventListener('click', () => { this.closeGameMenu(); this.openInventoryModal(); });
+    document.getElementById('btn-menu').addEventListener('click', () => { this.closeGameMenu(); this.openScenarioModal(); });
+    document.getElementById('btn-save').addEventListener('click', () => { this.app.saveGame(); this.closeGameMenu(); });
     document.getElementById('btn-cancel-road').addEventListener('click', () => this.app.cancelRoadMode());
+
+    if (this.els.btnGameMenu && this.els.gameMenuDropdown) {
+      this.els.btnGameMenu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = this.els.gameMenuDropdown.classList.contains('hidden');
+        this.els.gameMenuDropdown.classList.toggle('hidden', !willOpen);
+        this.els.btnGameMenu.classList.toggle('active', willOpen);
+        if (willOpen && this.app.buildBar) this.app.buildBar.togglePanel(null);
+      });
+      document.addEventListener('click', (e) => {
+        if (this.els.gameMenuDropdown.classList.contains('hidden')) return;
+        if (this.els.gameMenuDropdown.contains(e.target) || this.els.btnGameMenu.contains(e.target)) return;
+        this.closeGameMenu();
+      });
+    }
 
     this.els.btnPause.addEventListener('click', () => this.app.togglePause());
     this.els.btnSpeed1.addEventListener('click', () => this.app.setSpeed(1));
@@ -83,7 +102,7 @@ export class UIController {
     this.els.btnFog.addEventListener('click', () => this.app.toggleFog());
     this.els.btnMute.addEventListener('click', () => {
       const muted = this.app.sound.toggleMute();
-      this.els.btnMute.textContent = muted ? '🔇' : '🔊';
+      this.els.btnMute.textContent = muted ? '🔇 Sound Off' : '🔊 Sound On';
     });
 
     document.getElementById('btn-toggle-advisor').addEventListener('click', (e) => {
@@ -295,6 +314,11 @@ export class UIController {
   openContextPopup(screenX, screenY) {
     this.popupAnchor = { x: screenX, y: screenY };
     this.renderContextPopup(true);
+  }
+
+  closeGameMenu() {
+    if (this.els.gameMenuDropdown) this.els.gameMenuDropdown.classList.add('hidden');
+    if (this.els.btnGameMenu) this.els.btnGameMenu.classList.remove('active');
   }
 
   closeContextPopup() {

@@ -20,10 +20,10 @@ export const BUILDING_UNLOCK_RULES = {
   hunter: [],
   barbecue: [],
   barracks: [],
-  storehouse: [],
 
-  // Tier 2: Peasant House (once basic lumber + stone industry is running)
+  // Tier 2: Peasant House & Storehouse (once basic lumber + stone industry is running)
   house: ['woodcutter', 'sawmill', 'quarry'],
+  storehouse: ['woodcutter', 'sawmill', 'quarry'],
 
   // Tier 3: School (educates children growing up in Peasant Houses)
   school: ['house'],

@@ -8,10 +8,10 @@ import { onBuildingSpritesUpdated } from './buildingSprites.js';
 import { getBuildingUnlockStatus, getCategoryUnlockStatus, getUnlockedSet } from './unlocks.js';
 
 const BUTTONS = [
-  { size: SITE_TYPE.SMALL, label: 'Small', icon: '🏠', cls: 'tab-small' },
-  { size: SITE_TYPE.MEDIUM, label: 'Medium', icon: '🏛', cls: 'tab-medium' },
-  { size: SITE_TYPE.LARGE, label: 'Large', icon: '🏰', cls: 'tab-large' },
-  { size: SITE_TYPE.MINE, label: 'Mines', icon: '⛏', cls: 'tab-mine' },
+  { size: SITE_TYPE.SMALL, label: 'Small', iconType: 'woodcutter', cls: 'tab-small' },
+  { size: SITE_TYPE.MEDIUM, label: 'Medium', iconType: 'mill', cls: 'tab-medium' },
+  { size: SITE_TYPE.LARGE, label: 'Large', iconType: 'fortress', cls: 'tab-large' },
+  { size: SITE_TYPE.MINE, label: 'Mines', iconType: 'gold_mine', cls: 'tab-mine' },
 ];
 
 export function isSiteValidFor(def, site, map = null, idx = -1) {
@@ -28,16 +28,20 @@ export class BuildBar {
     this.app = app;
     this.openSize = null;
     this._unlockSig = '';
+    this._longPress = null;
+    this._suppressClickUntil = 0;
     const root = document.getElementById('game-root') || document.body;
+    const topSlot = document.getElementById('top-build-bar') || root;
 
     this.bar = document.createElement('div');
     this.bar.id = 'build-bar';
     this.bar.innerHTML = BUTTONS.map(
-      (b) => `<button class="build-bar-btn ${b.cls}" data-size="${b.size}">
+      (b) => `<button class="build-bar-btn ${b.cls}" data-size="${b.size}" title="${b.label} Buildings">
         <span class="bb-lock hidden" aria-hidden="true">🔒</span>
-        <span class="bb-icon">${b.icon}</span><span class="bb-lbl">${b.label}</span></button>`
+        <img class="bb-thumb" data-icon-type="${b.iconType}" src="${getBuildingThumbnailUrl(b.iconType, FACTION.PLAYER)}" alt="${b.label}" />
+        <span class="bb-lbl">${b.label}</span></button>`
     ).join('');
-    root.appendChild(this.bar);
+    topSlot.appendChild(this.bar);
 
     this.panel = document.createElement('div');
     this.panel.id = 'build-bar-panel';
@@ -58,12 +62,14 @@ export class BuildBar {
       const btn = e.target.closest('.build-bar-btn');
       if (!btn) return;
       const size = Number(btn.dataset.size);
+      if (this.app.ui?.closeGameMenu) this.app.ui.closeGameMenu();
       this.app.cancelPlacement();
       this.hideTooltip();
       this.togglePanel(this.openSize === size ? null : size);
     });
 
     this.bar.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
       const btn = e.target.closest('.build-bar-btn');
       if (!btn) return;
       const size = Number(btn.dataset.size);
@@ -79,7 +85,80 @@ export class BuildBar {
       if (!e.relatedTarget || !e.relatedTarget.closest?.('.build-bar-btn')) this.hideTooltip();
     });
 
+    const buildTileTooltipHtml = (typeId) => {
+      const def = BUILDING_DEFS[typeId];
+      if (!def) return '';
+      const ust = getBuildingUnlockStatus(this.app.state, typeId, FACTION.PLAYER);
+      const costParts = [];
+      if (def.cost.plank) costParts.push(`${getResourceIconHTML(GOODS.PLANK, 12)} ${def.cost.plank}`);
+      if (def.cost.stone) costParts.push(`${getResourceIconHTML(GOODS.STONE, 12)} ${def.cost.stone}`);
+      const costHtml = costParts.length ? `<div class="bbt-cost">Cost: ${costParts.join(' &nbsp; ')}</div>` : `<div class="bbt-cost">Cost: Free</div>`;
+      let reqHtml = '';
+      if (!ust.unlocked) {
+        reqHtml = `<div class="bbt-req-box"><div class="bbt-req-hd">🔒 Requires:</div>` +
+          ust.items.map((it) => `<div class="bbt-req-item ${it.met ? 'met' : 'miss'}">${it.met ? '✓' : '✗'} ${it.label}</div>`).join('') +
+          `</div>`;
+      }
+      return `<div class="bbt-title">${ust.unlocked ? '' : '🔒 '}${def.name}</div><div class="bbt-desc">${def.description || ''}</div>${costHtml}${reqHtml}`;
+    };
+
+    const clearLongPress = () => {
+      if (this._longPress?.timer) clearTimeout(this._longPress.timer);
+      this._longPress = null;
+    };
+
+    // Suppress iOS long-press image callout inside the build picker
+    this.panel.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // Mobile press-and-hold shows building info; releasing NEVER deploys!
+    // Quick tap deploys directly (handled in click below).
+    this.panel.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      const tile = e.target.closest('[data-build-type]');
+      if (!tile) return;
+      clearLongPress();
+      const typeId = tile.dataset.buildType;
+      const lp = {
+        typeId,
+        tile,
+        startX: e.clientX,
+        startY: e.clientY,
+        longPressed: false,
+        timer: setTimeout(() => {
+          if (!this._longPress) return;
+          this._longPress.longPressed = true;
+          const html = buildTileTooltipHtml(typeId);
+          if (html) this.showTooltip(tile, html);
+        }, 300),
+      };
+      this._longPress = lp;
+    });
+
+    this.panel.addEventListener('pointermove', (e) => {
+      if (!this._longPress || this._longPress.longPressed) return;
+      if (Math.hypot(e.clientX - this._longPress.startX, e.clientY - this._longPress.startY) > 10) {
+        clearLongPress();
+      }
+    });
+
+    const endTouchPress = () => {
+      if (!this._longPress) return;
+      const wasHold = this._longPress.longPressed;
+      clearLongPress();
+      if (wasHold) {
+        this.hideTooltip();
+        this._suppressClickUntil = performance.now() + 450;
+      }
+    };
+    this.panel.addEventListener('pointerup', endTouchPress);
+    this.panel.addEventListener('pointercancel', endTouchPress);
+
     this.panel.addEventListener('click', (e) => {
+      if (performance.now() < this._suppressClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const tile = e.target.closest('[data-build-type]');
       if (!tile) return;
       const typeId = tile.dataset.buildType;
@@ -97,34 +176,28 @@ export class BuildBar {
     });
 
     this.panel.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
       const tile = e.target.closest('[data-build-type]');
       if (!tile) return;
-      const typeId = tile.dataset.buildType;
-      const def = BUILDING_DEFS[typeId];
-      if (!def) return;
-      const ust = getBuildingUnlockStatus(this.app.state, typeId, FACTION.PLAYER);
-      const costParts = [];
-      if (def.cost.plank) costParts.push(`${getResourceIconHTML(GOODS.PLANK, 12)} ${def.cost.plank}`);
-      if (def.cost.stone) costParts.push(`${getResourceIconHTML(GOODS.STONE, 12)} ${def.cost.stone}`);
-      const costHtml = costParts.length ? `<div class="bbt-cost">Cost: ${costParts.join(' &nbsp; ')}</div>` : `<div class="bbt-cost">Cost: Free</div>`;
-      let reqHtml = '';
-      if (!ust.unlocked) {
-        reqHtml = `<div class="bbt-req-box"><div class="bbt-req-hd">🔒 Requires:</div>` +
-          ust.items.map((it) => `<div class="bbt-req-item ${it.met ? 'met' : 'miss'}">${it.met ? '✓' : '✗'} ${it.label}</div>`).join('') +
-          `</div>`;
-      }
-      this.showTooltip(
-        tile,
-        `<div class="bbt-title">${ust.unlocked ? '' : '🔒 '}${def.name}</div><div class="bbt-desc">${def.description || ''}</div>${costHtml}${reqHtml}`
-      );
+      const html = buildTileTooltipHtml(tile.dataset.buildType);
+      if (html) this.showTooltip(tile, html);
     });
     this.panel.addEventListener('pointerout', (e) => {
+      if (e.pointerType === 'touch') return;
       if (!e.relatedTarget || !e.relatedTarget.closest?.('[data-build-type]')) this.hideTooltip();
     });
 
     onBuildingSpritesUpdated(() => {
+      this.refreshCategoryIcons();
       if (this.openSize !== null) this.togglePanel(this.openSize);
     });
+  }
+
+  refreshCategoryIcons() {
+    for (const img of this.bar.querySelectorAll('.bb-thumb[data-icon-type]')) {
+      const url = getBuildingThumbnailUrl(img.dataset.iconType, FACTION.PLAYER);
+      if (url && img.src !== url) img.src = url;
+    }
   }
 
   showTooltip(anchorEl, html) {
@@ -133,10 +206,14 @@ export class BuildBar {
     const r = anchorEl.getBoundingClientRect();
     const tw = this.tooltip.offsetWidth || 230;
     const th = this.tooltip.offsetHeight || 80;
-    const left = Math.max(10, Math.min(window.innerWidth - tw - 10, r.left + r.width / 2 - tw / 2));
-    const top = Math.max(10, r.top - th - 10);
+    const left = Math.max(8, Math.min(window.innerWidth - tw - 8, r.left + r.width / 2 - tw / 2));
+    // Flip cleanly BELOW the anchor when near the top bar (or on mobile), else above
+    let top = r.top - th - 10;
+    if (top < 10) {
+      top = Math.min(window.innerHeight - th - 8, r.bottom + 8);
+    }
     this.tooltip.style.left = `${left}px`;
-    this.tooltip.style.top = `${top}px`;
+    this.tooltip.style.top = `${Math.max(8, top)}px`;
   }
 
   hideTooltip() {

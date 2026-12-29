@@ -678,10 +678,10 @@
       "frames": 8,
       "idleFrames": 6,
       "fightFrames": 8,
-      "stridePx": 19,
-      "height": 29,
+      "stridePx": 18,
+      "height": 26,
       "anchorX": 0.5,
-      "anchorY": 0.922,
+      "anchorY": 0.925,
       "animations": []
     }
   },

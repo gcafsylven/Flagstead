@@ -498,6 +498,11 @@ export function drawNatureSprite(ctx, key, wx, wy, scale, sway = 0, seed = 0, ti
   ctx.save();
   ctx.translate(wx, wy);
 
+  // Subtle organic root dirt/humus patch under trees so trunks blend naturally into the grass!
+  if (isTreeSprite) {
+    drawGroundDecal(ctx, 'yard_small', 0, 1.5 * scale, drawW * 0.54, drawW * 0.24, 0.36);
+  }
+
   // Soft PNG shadow that barely shifts with wind gusts (skip flat water/flower decals with shadowRx === 0)
   if ((def.shadowRx ?? 12) > 0) {
     const shKind = isTreeSprite ? 'canopy' : 'ground';
