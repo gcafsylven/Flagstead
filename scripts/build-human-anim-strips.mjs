@@ -428,9 +428,9 @@ function draw2BoneLimb(dst, src, P0, P1, P2, Q0, dir1Rad, dir2Rad, flipRestX = f
 }
 
 // ---------------------------------------------------------------------------
-// 3D-Shaded In-Hand Working Tools (Axe, Pickaxe, Carpenter's Hammer)
+// 3D-Shaded In-Hand Working Tools (Axe, Pickaxe, Hammer, Rod, Bow, Scythe, Bucket, Spade, Knife)
 // ---------------------------------------------------------------------------
-function draw3DToolInCell(dst, kind, gripX, gripY, angRad, maskBuf = null) {
+function draw3DToolInCell(dst, kind, gripX, gripY, angRad, maskBuf = null, extra = {}) {
   const ux = Math.cos(angRad), uy = Math.sin(angRad);
   const nx = -uy, ny = ux;
   const LX = -0.5, LY = -0.65, LZ = 0.57;
@@ -454,10 +454,30 @@ function draw3DToolInCell(dst, kind, gripX, gripY, angRad, maskBuf = null) {
         const d = Math.hypot(x - cx, y - cy);
         if (d <= rad + 1.2) {
           const cov = clamp01((rad + 1.2 - d) * 0.9);
-          const sn = ((x - cx) * pxN + (y - cy) * pyN) / rad;
+          const sn = ((x - cx) * pxN + (y - cy) * pyN) / Math.max(0.5, rad);
           const nz = Math.sqrt(Math.max(0.05, 1 - sn * sn));
           const dot = Math.max(0, (pxN * sn) * LX + (pyN * sn) * LY + nz * LZ);
           const [r, g, b] = colFn(t, dot, sn);
+          paintPx(x, y, r, g, b, 255 * cov);
+        }
+      }
+    }
+  };
+
+  const paintCircle = (cx, cy, rad, colFn) => {
+    const minX = Math.max(0, Math.floor(cx - rad - 2));
+    const maxX = Math.min(dst.width - 1, Math.ceil(cx + rad + 2));
+    const minY = Math.max(0, Math.floor(cy - rad - 2));
+    const maxY = Math.min(dst.height - 1, Math.ceil(cy + rad + 2));
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const dx = (x - cx) / rad, dy = (y - cy) / rad;
+        const d = Math.hypot(dx, dy);
+        if (d <= 1.08) {
+          const cov = clamp01((1.08 - d) / 0.16);
+          const nz = Math.sqrt(Math.max(0.02, 1 - Math.min(0.99, d * d)));
+          const dot = Math.max(0, dx * LX + dy * LY + nz * LZ);
+          const [r, g, b] = colFn(dx, dy, dot, nz);
           paintPx(x, y, r, g, b, 255 * cov);
         }
       }
@@ -491,6 +511,187 @@ function draw3DToolInCell(dst, kind, gripX, gripY, angRad, maskBuf = null) {
       }
     }
   };
+
+  if (kind === 'rod') {
+    // Graceful tapered bamboo fishing pole curving gently forward + vertical line & red/white bobber!
+    const rodLen = 212;
+    const buttX = gripX - ux * 32, buttY = gripY - uy * 32;
+    const segs = 8;
+    const bend = extra.rodBend ?? 0.16;
+    const pts = [];
+    for (let s = 0; s <= segs; s++) {
+      const t = s / segs;
+      const drop = t * t * bend * rodLen;
+      pts.push([buttX + ux * (t * (rodLen + 32)), buttY + uy * (t * (rodLen + 32)) + drop]);
+    }
+    for (let s = 0; s < segs; s++) {
+      const t = s / segs;
+      const rad = 5.4 - t * 3.1;
+      paintCyl(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1], rad, (u, dot) => {
+        const lit = 0.58 + dot * 0.62;
+        return t < 0.22
+          ? [122 * lit, 78 * lit, 40 * lit]   // warm cork grip
+          : [178 * lit, 134 * lit, 66 * lit]; // honey bamboo rod
+      });
+      // Subtle bamboo node rings
+      if (s > 1 && s < segs) {
+        paintCircle(pts[s][0], pts[s][1], rad + 0.6, () => [102, 70, 32]);
+      }
+    }
+    const tip = pts[segs];
+    const lineDrop = extra.lineDrop ?? 168;
+    const bobX = Math.min(dst.width - 14, tip[0] + (extra.bobSway || 0));
+    const bobY = Math.min(dst.height - 20, tip[1] + lineDrop);
+    // Slender shimmering fishing line
+    paintCyl(tip[0], tip[1], bobX, bobY - 8, 1.5, () => [226, 240, 248]);
+    // Crisp red-and-white cork bobber!
+    paintCircle(bobX, bobY, 10.5, (dx, dy, dot) => {
+      const lit = 0.62 + dot * 0.56;
+      const isTop = dy < -0.05;
+      if (isTop && dx < -0.15 && dy < -0.25 && dot > 0.72) return [255, 225, 220];
+      return isTop ? [clamp255(222 * lit), clamp255(44 * lit), clamp255(40 * lit)]
+                   : [clamp255(242 * lit), clamp255(240 * lit), clamp255(234 * lit)];
+    });
+    // Tiny top bobber peg
+    paintCyl(bobX, bobY - 10, bobX, bobY - 17, 2.0, () => [212, 48, 38]);
+    return;
+  }
+
+  if (kind === 'bow') {
+    const pull = clamp01(extra.drawPull ?? 0.5);
+    const arrowOut = extra.arrowOut !== false;
+    const bowH = 88;
+    // Curved wooden recurve bow stave centered at gripX, gripY
+    const bowPts = [];
+    const bowSegs = 10;
+    for (let s = 0; s <= bowSegs; s++) {
+      const t = (s / bowSegs) * 2 - 1; // -1..+1
+      const curve = -(t * t) * (24 + pull * 10);
+      const bx = gripX + nx * (t * bowH) + ux * curve;
+      const by = gripY + ny * (t * bowH) + uy * curve;
+      bowPts.push([bx, by]);
+    }
+    const topTip = bowPts[0];
+    const botTip = bowPts[bowPts.length - 1];
+    const midNockX = (topTip[0] + botTip[0]) * 0.5 - ux * (pull * 46);
+    const midNockY = (topTip[1] + botTip[1]) * 0.5 - uy * (pull * 46);
+    // Taut pale bowstring
+    paintCyl(topTip[0], topTip[1], midNockX, midNockY, 1.8, () => [232, 224, 200]);
+    paintCyl(botTip[0], botTip[1], midNockX, midNockY, 1.8, () => [232, 224, 200]);
+    // Sculpted bow wood limbs
+    for (let s = 0; s < bowSegs; s++) {
+      const edge = Math.abs((s / bowSegs) * 2 - 1);
+      paintCyl(bowPts[s][0], bowPts[s][1], bowPts[s + 1][0], bowPts[s + 1][1], 5.6 - edge * 2.1, (u, dot) => {
+        const lit = 0.55 + dot * 0.62;
+        return [136 * lit, 82 * lit, 36 * lit];
+      });
+    }
+    // Leather bow grip wrap
+    paintCyl(gripX - nx * 12, gripY - ny * 12, gripX + nx * 12, gripY + ny * 12, 6.2, (u, dot) => {
+      const lit = 0.52 + dot * 0.56;
+      return [76 * lit, 48 * lit, 28 * lit];
+    });
+    if (arrowOut) {
+      const aLen = 114;
+      const aTipX = midNockX + ux * aLen, aTipY = midNockY + uy * aLen;
+      paintCyl(midNockX, midNockY, aTipX, aTipY, 2.4, (u, dot) => {
+        const lit = 0.65 + dot * 0.5;
+        return [182 * lit, 146 * lit, 90 * lit];
+      });
+      // Gleaming steel broadhead
+      const p = (u, n) => [aTipX + ux * u + nx * n, aTipY + uy * u + ny * n];
+      paintPoly([p(18, 0), p(-6, -8), p(-2, 0), p(-6, 8)], () => [212, 222, 232]);
+      // White feather fletching
+      const f = (u, n) => [midNockX + ux * u + nx * n, midNockY + uy * u + ny * n];
+      paintPoly([f(0, -1), f(16, -9), f(22, -2)], () => [244, 240, 230]);
+      paintPoly([f(0, 1), f(16, 9), f(22, 2)], () => [232, 226, 214]);
+    }
+    return;
+  }
+
+  if (kind === 'scythe') {
+    const buttX = gripX - ux * 34, buttY = gripY - uy * 34;
+    const tipX = gripX + ux * 136, tipY = gripY + uy * 136;
+    paintCyl(buttX, buttY, tipX, tipY, 5.4, (t, dot) => {
+      const lit = 0.58 + dot * 0.60;
+      return [148 * lit, 98 * lit, 48 * lit];
+    });
+    // Side wooden handle grip
+    paintCyl(gripX + ux * 18, gripY + uy * 18, gripX + ux * 22 + nx * 24, gripY + uy * 22 + ny * 24, 4.4, (t, dot) => {
+      const lit = 0.55 + dot * 0.58;
+      return [122 * lit, 78 * lit, 36 * lit];
+    });
+    // Sweeping curved gleaming steel reaping blade
+    const p = (u, n) => [tipX + ux * u + nx * n, tipY + uy * u + ny * n];
+    paintPoly(
+      [p(-6, -2), p(8, -2), p(12, 28), p(4, 62), p(-14, 96), p(-34, 114), p(-20, 86), p(-8, 52), p(-6, 22)],
+      (x, y) => {
+        const edge = ((x - tipX) * nx + (y - tipY) * ny) / 96;
+        const shade = 0.78 + clamp01(edge) * 0.44;
+        return [clamp255(184 * shade), clamp255(198 * shade), clamp255(212 * shade)];
+      }
+    );
+    return;
+  }
+
+  if (kind === 'bucket') {
+    // 3D-shaded wooden stave pail hanging below gripX, gripY
+    const cx = gripX + 2, cy = gripY + 34;
+    const bw = 28, bh = 38;
+    // Curved bail wire handle
+    paintCyl(gripX - 18, gripY + 18, gripX, gripY - 2, 2.2, () => [96, 102, 110]);
+    paintCyl(gripX + 22, gripY + 18, gripX, gripY - 2, 2.2, () => [96, 102, 110]);
+    // Tapered wooden body
+    paintPoly(
+      [[cx - bw, cy - bh * 0.5], [cx + bw, cy - bh * 0.5], [cx + bw * 0.76, cy + bh * 0.55], [cx - bw * 0.76, cy + bh * 0.55]],
+      (x, y) => {
+        const sn = (x - cx) / bw;
+        const lit = 0.72 - sn * 0.24;
+        return [clamp255(148 * lit), clamp255(98 * lit), clamp255(52 * lit)];
+      }
+    );
+    // Dark iron hoop bands
+    paintCyl(cx - bw * 0.94, cy - bh * 0.22, cx + bw * 0.94, cy - bh * 0.22, 3.2, () => [72, 78, 86]);
+    paintCyl(cx - bw * 0.82, cy + bh * 0.28, cx + bw * 0.82, cy + bh * 0.28, 3.2, () => [72, 78, 86]);
+    // Pale water glint rim inside top of bucket
+    paintCyl(cx - bw * 0.78, cy - bh * 0.48, cx + bw * 0.78, cy - bh * 0.48, 5.2, () => [118, 188, 232]);
+    return;
+  }
+
+  if (kind === 'spade') {
+    const buttX = gripX - ux * 28, buttY = gripY - uy * 28;
+    const tipX = gripX + ux * 102, tipY = gripY + uy * 102;
+    paintCyl(buttX, buttY, tipX, tipY, 5.2, (t, dot) => {
+      const lit = 0.56 + dot * 0.62;
+      return [148 * lit, 96 * lit, 48 * lit];
+    });
+    // T-handle grip at butt
+    paintCyl(buttX - nx * 14, buttY - ny * 14, buttX + nx * 14, buttY + ny * 14, 4.8, (t, dot) => {
+      const lit = 0.56 + dot * 0.58;
+      return [116 * lit, 72 * lit, 34 * lit];
+    });
+    // Pointed steel spade blade
+    const p = (u, n) => [tipX + ux * u + nx * n, tipY + uy * u + ny * n];
+    paintPoly([p(-4, -18), p(26, -18), p(48, 0), p(26, 18), p(-4, 18)], (x, y) => {
+      const dist = ((x - tipX) * ux + (y - tipY) * uy) / 48;
+      const shade = 0.76 + clamp01(dist) * 0.40;
+      return [clamp255(172 * shade), clamp255(184 * shade), clamp255(198 * shade)];
+    });
+    return;
+  }
+
+  if (kind === 'knife') {
+    const buttX = gripX - ux * 14, buttY = gripY - uy * 14;
+    const tipX = gripX + ux * 46, tipY = gripY + uy * 46;
+    paintCyl(buttX, buttY, gripX + ux * 8, gripY + uy * 8, 5.2, (t, dot) => {
+      const lit = 0.55 + dot * 0.55;
+      return [94 * lit, 58 * lit, 32 * lit];
+    });
+    const p = (u, n) => [gripX + ux * u + nx * n, gripY + uy * u + ny * n];
+    paintPoly([p(8, -5), p(36, -6), p(50, 2), p(32, 9), p(8, 5)], () => [206, 218, 228]);
+    paintCyl(gripX + ux * 8 - nx * 8, gripY + uy * 8 - ny * 8, gripX + ux * 8 + nx * 8, gripY + uy * 8 + ny * 8, 2.6, () => [186, 152, 76]);
+    return;
+  }
 
   const len = kind === 'hammer' ? 84 : 112;
   const buttX = gripX - ux * 24, buttY = gripY - uy * 24;
@@ -658,9 +859,13 @@ function poseWorkerCell(hiW, hiH, cfg) {
     const len2 = Math.hypot(ARM_P2[0] - ARM_P1[0], ARM_P2[1] - ARM_P1[1]);
     const nElb = [nearSh[0] + Math.cos(na1) * len1, nearSh[1] + Math.sin(na1) * len1];
     const nHand = [nElb[0] + Math.cos(na2) * len2, nElb[1] + Math.sin(na2) * len2];
-    const gx = (cfg.twoHanded && farHand) ? (nHand[0] * 0.72 + farHand[0] * 0.28) : nHand[0];
-    const gy = (cfg.twoHanded && farHand) ? (nHand[1] * 0.72 + farHand[1] * 0.28) : nHand[1];
-    draw3DToolInCell(buf, cfg.tool, gx, gy, (cfg.toolAngle || 0) * DEG, maskBuf);
+    let gx = (cfg.twoHanded && farHand) ? (nHand[0] * 0.72 + farHand[0] * 0.28) : nHand[0];
+    let gy = (cfg.twoHanded && farHand) ? (nHand[1] * 0.72 + farHand[1] * 0.28) : nHand[1];
+    if (cfg.toolAnchor === 'far' && farHand) {
+      gx = farHand[0];
+      gy = farHand[1];
+    }
+    draw3DToolInCell(buf, cfg.tool, gx, gy, (cfg.toolAngle || 0) * DEG, maskBuf, cfg.toolExtra || {});
   }
 
   // Near Arm (drawn in front!)
@@ -860,6 +1065,196 @@ const buildPoses = [
 }));
 const buildAnchors = buildStrip('assets/humans/villager_build_strip.png', 'assets/humans/villager_build_tunic.png', 160, 180, buildPoses);
 
+// ---------------------------------------------------------------------------
+// 6. 6-Frame Fishing Rod Strip (208x180 per frame — plenty of forward rod/line reach!)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame fishing strip...');
+const fishPoses = [
+  // [torsoTilt, crouch, armDeg, elbowDeg, rodAngle, rodBend, bobSway, lineDrop]
+  [  2,  6,  -56, 56, -34, 0.08, -6, 152], // 0: Ready cast forward
+  [  6,  8,  -36, 48, -22, 0.14,  2, 168], // 1: Settle line over water
+  [  5,  8,  -34, 48, -20, 0.16,  0, 174], // 2: Gentle waiting bob
+  [  2,  6,  -46, 52, -28, 0.28,  5, 164], // 3: Subtle fish tug lift!
+  [  5,  8,  -35, 48, -21, 0.18, -2, 172], // 4: Steady hold
+  [  7,  9,  -30, 46, -18, 0.15,  2, 178], // 5: Gentle dip
+].map(([tt, cr, ad, ed, ta, bend, bobSway, lineDrop]) => ({
+  hipXFrac: 0.30,
+  hipYFrac: 0.78,
+  nearThighDeg: -16,
+  nearKneeDeg: 14,
+  farThighDeg: 16,
+  farKneeDeg: 16,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: 4 - tt * 0.2,
+  farArmDeg: ad - 8,
+  farElbowDeg: ed + 8,
+  nearArmDeg: ad,
+  nearElbowDeg: ed,
+  twoHanded: true,
+  tool: 'rod',
+  toolAngle: ta,
+  toolExtra: { rodBend: bend, bobSway, lineDrop },
+}));
+const fishAnchors = buildStrip('assets/humans/villager_fish_strip.png', 'assets/humans/villager_fish_tunic.png', 208, 180, fishPoses);
+
+// ---------------------------------------------------------------------------
+// 7. 6-Frame Hunter Bow Aiming Strip (168x180 per frame)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame hunter bow strip...');
+const bowPoses = [
+  // [torsoTilt, crouch, farArm, farElb, nearArm, nearElb, drawPull, arrowOut]
+  [  2,  4,  -72, 14,  -50, 56, 0.14, true ], // 0: Raise bow
+  [  1,  6,  -84, 10,  -60, 74, 0.56, true ], // 1: Half draw
+  [  0,  6,  -86,  8,  -68, 86, 0.96, true ], // 2: Full taut draw at cheek
+  [  0,  6,  -86,  8,  -70, 88, 1.00, true ], // 3: Steady aim
+  [  4,  6,  -84, 12,  -58, 66, 0.04, false], // 4: Release snap!
+  [  3,  5,  -72, 18,  -46, 52, 0.00, false], // 5: Follow-through
+].map(([tt, cr, fa, fe, na, ne, drawPull, arrowOut]) => ({
+  hipXFrac: 0.38,
+  hipYFrac: 0.78,
+  nearThighDeg: -18,
+  nearKneeDeg: 14,
+  farThighDeg: 20,
+  farKneeDeg: 14,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: 2,
+  farArmDeg: fa,
+  farElbowDeg: fe,
+  nearArmDeg: na,
+  nearElbowDeg: ne,
+  tool: 'bow',
+  toolAnchor: 'far',
+  toolAngle: 0,
+  toolExtra: { drawPull, arrowOut },
+}));
+const bowAnchors = buildStrip('assets/humans/villager_bow_strip.png', 'assets/humans/villager_bow_tunic.png', 168, 180, bowPoses);
+
+// ---------------------------------------------------------------------------
+// 8. 6-Frame Farmer Scythe Reaping Strip (184x180 per frame)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame scythe reaping strip...');
+const scythePoses = [
+  [ -6,  8,  -94, 48, -32], // 0: Back-swing coil (face clear!)
+  [ -2, 10,  -74, 44, -18], // 1: Lead into sweep
+  [ 12, 14,  -46, 36,   6], // 2: Low sweep entry
+  [ 20, 16,  -28, 30,  20], // 3: Mid reap!
+  [ 16, 14,  -20, 38,  14], // 4: Follow-through!
+  [  4,  8,  -62, 54, -22], // 5: Return
+].map(([tt, cr, ad, ed, ta]) => ({
+  hipXFrac: 0.38,
+  hipYFrac: 0.78,
+  nearThighDeg: -20,
+  nearKneeDeg: cr > 12 ? 22 : 14,
+  farThighDeg: 18,
+  farKneeDeg: 16,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: -tt * 0.25,
+  farArmDeg: ad - 12,
+  farElbowDeg: ed + 8,
+  nearArmDeg: ad,
+  nearElbowDeg: ed,
+  twoHanded: true,
+  tool: 'scythe',
+  toolAngle: ta,
+}));
+const scytheAnchors = buildStrip('assets/humans/villager_scythe_strip.png', 'assets/humans/villager_scythe_tunic.png', 184, 180, scythePoses);
+
+// ---------------------------------------------------------------------------
+// 9. 6-Frame Watering & Sowing Pail Strip (160x180 per frame)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame sowing/watering strip...');
+const sowPoses = [
+  [  4,  4,  -56, 72, -32, 72], // 0: Hold pail steady
+  [  8,  6,  -54, 70, -18, 86], // 1: Dip right hand into pail
+  [ 10,  6,  -52, 68, -58, 38], // 2: Wide toss outward!
+  [ 12,  8,  -50, 68, -32, 24], // 3: Scatter arc!
+  [  8,  6,  -52, 70, -18, 52], // 4: Follow-through
+  [  4,  4,  -56, 72, -30, 70], // 5: Return
+].map(([tt, cr, fa, fe, na, ne]) => ({
+  hipXFrac: 0.41,
+  hipYFrac: 0.78,
+  nearThighDeg: -14,
+  nearKneeDeg: 12,
+  farThighDeg: 14,
+  farKneeDeg: 14,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: 4,
+  farArmDeg: fa,
+  farElbowDeg: fe,
+  nearArmDeg: na,
+  nearElbowDeg: ne,
+  tool: 'bucket',
+  toolAnchor: 'far',
+  toolAngle: 0,
+}));
+const sowAnchors = buildStrip('assets/humans/villager_sow_strip.png', 'assets/humans/villager_sow_tunic.png', 160, 180, sowPoses);
+
+// ---------------------------------------------------------------------------
+// 10. 6-Frame Forester Spade Planting Strip (160x180 per frame)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame forester spade strip...');
+const plantPoses = [
+  [  4,  4,  -52, 54,  44], // 0: Poised upright with spade
+  [ 12, 12,  -40, 44,  58], // 1: Lower spade tip to earth
+  [ 24, 24,  -24, 34,  70], // 2: Plunge into soil!
+  [ 20, 20,  -30, 42,  62], // 3: Pry & lift earth
+  [ 26, 26,  -22, 36,  66], // 4: Tuck sapling soil!
+  [ 10, 10,  -44, 52,  48], // 5: Rise & pat down
+].map(([tt, cr, ad, ed, ta]) => ({
+  hipXFrac: 0.41,
+  hipYFrac: 0.78,
+  nearThighDeg: -18,
+  nearKneeDeg: cr > 16 ? 30 : 14,
+  farThighDeg: 18,
+  farKneeDeg: cr > 16 ? 24 : 16,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: 4 - tt * 0.2,
+  farArmDeg: ad - 10,
+  farElbowDeg: ed + 6,
+  nearArmDeg: ad,
+  nearElbowDeg: ed,
+  twoHanded: true,
+  tool: 'spade',
+  toolAngle: ta,
+}));
+const plantAnchors = buildStrip('assets/humans/villager_plant_strip.png', 'assets/humans/villager_plant_tunic.png', 160, 180, plantPoses);
+
+// ---------------------------------------------------------------------------
+// 11. 6-Frame Hunter Field-Dressing Knife Strip (160x180 per frame)
+// ---------------------------------------------------------------------------
+console.log('[v2-humans] Building 6-frame hunter knife strip...');
+const dressPoses = [
+  [ 26, 28,  -34, 46,  26], // 0: Low crouch poised
+  [ 28, 30,  -26, 36,  38], // 1: Cut down
+  [ 30, 32,  -18, 28,  48], // 2: Brisk stroke
+  [ 28, 30,  -28, 40,  34], // 3: Draw back
+  [ 30, 32,  -20, 30,  46], // 4: Slice
+  [ 26, 28,  -32, 44,  28], // 5: Reset
+].map(([tt, cr, ad, ed, ta]) => ({
+  hipXFrac: 0.41,
+  hipYFrac: 0.78,
+  nearThighDeg: -26,
+  nearKneeDeg: 38,
+  farThighDeg: 16,
+  farKneeDeg: 30,
+  crouch: cr,
+  torsoTilt: tt,
+  headTilt: 8,
+  farArmDeg: -42,
+  farElbowDeg: 62,
+  nearArmDeg: ad,
+  nearElbowDeg: ed,
+  twoHanded: false,
+  tool: 'knife',
+  toolAngle: ta,
+}));
+const dressAnchors = buildStrip('assets/humans/villager_dress_strip.png', 'assets/humans/villager_dress_tunic.png', 160, 180, dressPoses);
+
 // Persist per-frame hat crown anchors & tunic strip paths directly into assets/world_manifest.json
 const wmPath = 'assets/world_manifest.json';
 const wm = JSON.parse(fs.readFileSync(wmPath, 'utf8'));
@@ -869,13 +1264,79 @@ wm.humans.villager.carryArmTunic = 'assets/humans/villager_carry_arm_tunic.png';
 wm.humans.villager.chopTunic = 'assets/humans/villager_chop_tunic.png';
 wm.humans.villager.mineTunic = 'assets/humans/villager_mine_tunic.png';
 wm.humans.villager.buildTunic = 'assets/humans/villager_build_tunic.png';
+wm.humans.villager.fishStrip = 'assets/humans/villager_fish_strip.png';
+wm.humans.villager.fishTunic = 'assets/humans/villager_fish_tunic.png';
+wm.humans.villager.bowStrip = 'assets/humans/villager_bow_strip.png';
+wm.humans.villager.bowTunic = 'assets/humans/villager_bow_tunic.png';
+wm.humans.villager.scytheStrip = 'assets/humans/villager_scythe_strip.png';
+wm.humans.villager.scytheTunic = 'assets/humans/villager_scythe_tunic.png';
+wm.humans.villager.sowStrip = 'assets/humans/villager_sow_strip.png';
+wm.humans.villager.sowTunic = 'assets/humans/villager_sow_tunic.png';
+wm.humans.villager.plantStrip = 'assets/humans/villager_plant_strip.png';
+wm.humans.villager.plantTunic = 'assets/humans/villager_plant_tunic.png';
+wm.humans.villager.dressStrip = 'assets/humans/villager_dress_strip.png';
+wm.humans.villager.dressTunic = 'assets/humans/villager_dress_tunic.png';
 wm.humans.villager.headAnchors = {
   walk: walkAnchors,
   carry: carryAnchors,
   chop: chopAnchors,
   mine: mineAnchors,
   build: buildAnchors,
+  fish: fishAnchors,
+  bow: bowAnchors,
+  scythe: scytheAnchors,
+  sow: sowAnchors,
+  plant: plantAnchors,
+  dress: dressAnchors,
 };
 fs.writeFileSync(wmPath, JSON.stringify(wm, null, 2) + '\n');
 
-console.log('[v2-humans] All 6 articulated Style-4 animation strips, tunic masks & crown anchors generated!');
+// Diagnostic contact sheet of all 6 new occupation work strips tinted with their real tunic hex!
+const VERIFY_PATH = '/Users/christoffer.sylven/.gemini/antigravity/brain/c788326b-bdf4-4d2e-bca1-39189380af67/scratch/worker_tools_verify.png';
+{
+  const specs = [
+    { strip: 'assets/humans/villager_fish_strip.png', mask: 'assets/humans/villager_fish_tunic.png', hex: '#297ca3', fw: 208 },
+    { strip: 'assets/humans/villager_bow_strip.png', mask: 'assets/humans/villager_bow_tunic.png', hex: '#226e4e', fw: 168 },
+    { strip: 'assets/humans/villager_scythe_strip.png', mask: 'assets/humans/villager_scythe_tunic.png', hex: '#c98c30', fw: 184 },
+    { strip: 'assets/humans/villager_sow_strip.png', mask: 'assets/humans/villager_sow_tunic.png', hex: '#c98c30', fw: 160 },
+    { strip: 'assets/humans/villager_plant_strip.png', mask: 'assets/humans/villager_plant_tunic.png', hex: '#559e38', fw: 160 },
+    { strip: 'assets/humans/villager_dress_strip.png', mask: 'assets/humans/villager_dress_tunic.png', hex: '#226e4e', fw: 160 },
+  ];
+  const rowH = 180;
+  const maxW = Math.max(...specs.map((s) => s.fw * 6));
+  const sheet = new Uint8ClampedArray(maxW * rowH * specs.length * 4);
+  for (let i = 0; i < sheet.length; i += 4) {
+    sheet[i] = 74; sheet[i + 1] = 88; sheet[i + 2] = 66; sheet[i + 3] = 255;
+  }
+  specs.forEach((sp, r) => {
+    const img = parsePNG(fs.readFileSync(sp.strip));
+    const msk = parsePNG(fs.readFileSync(sp.mask));
+    const tr = parseInt(sp.hex.slice(1, 3), 16);
+    const tg = parseInt(sp.hex.slice(3, 5), 16);
+    const tb = parseInt(sp.hex.slice(5, 7), 16);
+    const oy = r * rowH;
+    for (let y = 0; y < img.height; y++) {
+      for (let x = 0; x < img.width; x++) {
+        const si = (y * img.width + x) * 4;
+        const sa = img.rgba[si + 3] / 255;
+        if (sa <= 0) continue;
+        let cr = img.rgba[si], cg = img.rgba[si + 1], cb = img.rgba[si + 2];
+        const ma = msk.rgba[si + 3];
+        if (ma > 0) {
+          const wgt = ma / 255, shade = msk.rgba[si] / 180;
+          cr = cr * (1 - wgt) + Math.min(255, tr * shade) * wgt;
+          cg = cg * (1 - wgt) + Math.min(255, tg * shade) * wgt;
+          cb = cb * (1 - wgt) + Math.min(255, tb * shade) * wgt;
+        }
+        const di = ((oy + y) * maxW + x) * 4;
+        sheet[di] = clamp255(cr * sa + sheet[di] * (1 - sa));
+        sheet[di + 1] = clamp255(cg * sa + sheet[di + 1] * (1 - sa));
+        sheet[di + 2] = clamp255(cb * sa + sheet[di + 2] * (1 - sa));
+      }
+    }
+  });
+  writePNG(VERIFY_PATH, maxW, rowH * specs.length, sheet);
+  console.log(`[v2-humans] Wrote contact sheet: ${VERIFY_PATH} (${maxW}x${rowH * specs.length})`);
+}
+
+console.log('[v2-humans] All 12 articulated Style-4 animation strips, tunic masks & crown anchors generated!');

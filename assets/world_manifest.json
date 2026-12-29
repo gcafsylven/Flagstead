@@ -16,11 +16,11 @@
     },
     "dryland": {
       "base": "assets/terrain/dryland_tex.png",
-      "tileScale": 0.50
+      "tileScale": 0.5
     },
     "swamp": {
       "base": "assets/terrain/swamp_tex.png",
-      "tileScale": 0.50
+      "tileScale": 0.5
     },
     "sand": {
       "base": "assets/terrain/sand_tex.png",
@@ -28,7 +28,7 @@
     },
     "rock": {
       "base": "assets/terrain/rock_tex.png",
-      "tileScale": 0.50
+      "tileScale": 0.5
     },
     "snow": {
       "base": "assets/terrain/snow_tex.png",
@@ -134,11 +134,11 @@
   "nature": {
     "tree_oak": {
       "base": "assets/nature/tree_oak.png",
-      "width": 56,
+      "width": 66,
       "anchorX": 0.5,
-      "anchorY": 0.92,
-      "shadowRx": 15,
-      "shadowRy": 6.5,
+      "anchorY": 0.9,
+      "shadowRx": 21,
+      "shadowRy": 9.5,
       "animations": [],
       "windEnabled": true,
       "windStrip": "assets/nature/tree_oak_wind_strip.png",
@@ -148,11 +148,11 @@
     },
     "tree_pine": {
       "base": "assets/nature/tree_pine.png",
-      "width": 46,
+      "width": 58,
       "anchorX": 0.5,
-      "anchorY": 0.94,
-      "shadowRx": 13,
-      "shadowRy": 5.5,
+      "anchorY": 0.92,
+      "shadowRx": 18,
+      "shadowRy": 8.2,
       "animations": [],
       "windEnabled": true,
       "windStrip": "assets/nature/tree_pine_wind_strip.png",
@@ -162,11 +162,11 @@
     },
     "tree_birch": {
       "base": "assets/nature/tree_birch.png",
-      "width": 48,
+      "width": 60,
       "anchorX": 0.5,
-      "anchorY": 0.94,
-      "shadowRx": 13,
-      "shadowRy": 5.5,
+      "anchorY": 0.91,
+      "shadowRx": 18,
+      "shadowRy": 8.5,
       "animations": [],
       "windEnabled": true,
       "windStrip": "assets/nature/tree_birch_wind_strip.png",
@@ -176,11 +176,11 @@
     },
     "tree_autumn": {
       "base": "assets/nature/tree_autumn.png",
-      "width": 56,
+      "width": 64,
       "anchorX": 0.5,
-      "anchorY": 0.92,
-      "shadowRx": 15,
-      "shadowRy": 6.5,
+      "anchorY": 0.9,
+      "shadowRx": 20,
+      "shadowRy": 9,
       "animations": [],
       "windEnabled": true,
       "windStrip": "assets/nature/tree_autumn_wind_strip.png",
@@ -190,11 +190,11 @@
     },
     "tree_palm": {
       "base": "assets/nature/tree_palm.png",
-      "width": 52,
-      "anchorX": 0.46,
-      "anchorY": 0.94,
-      "shadowRx": 13,
-      "shadowRy": 5.5,
+      "width": 56,
+      "anchorX": 0.48,
+      "anchorY": 0.92,
+      "shadowRx": 16,
+      "shadowRy": 7.2,
       "animations": [],
       "windEnabled": true,
       "windStrip": "assets/nature/tree_palm_wind_strip.png",
@@ -211,27 +211,77 @@
       "shadowRy": 0,
       "animations": []
     },
-    "granite_6": { "base": "assets/nature/granite_6.png", "width": 84, "anchorX": 0.5, "anchorY": 0.84, "shadowRx": 0, "shadowRy": 0 },
-    "granite_5": { "base": "assets/nature/granite_5.png", "width": 74, "anchorX": 0.5, "anchorY": 0.83, "shadowRx": 0, "shadowRy": 0 },
-    "granite_4": { "base": "assets/nature/granite_4.png", "width": 64, "anchorX": 0.5, "anchorY": 0.82, "shadowRx": 0, "shadowRy": 0 },
-    "granite_3": { "base": "assets/nature/granite_3.png", "width": 54, "anchorX": 0.5, "anchorY": 0.81, "shadowRx": 0, "shadowRy": 0 },
-    "granite_2": { "base": "assets/nature/granite_2.png", "width": 44, "anchorX": 0.5, "anchorY": 0.79, "shadowRx": 0, "shadowRy": 0 },
-    "granite_1": { "base": "assets/nature/granite_1.png", "width": 32, "anchorX": 0.5, "anchorY": 0.78, "shadowRx": 0, "shadowRy": 0 },
-    "bush": {
-      "base": "assets/nature/bush.png",
-      "width": 24,
+    "granite_6": {
+      "base": "assets/nature/granite_6.png",
+      "width": 84,
+      "anchorX": 0.5,
+      "anchorY": 0.84,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "granite_5": {
+      "base": "assets/nature/granite_5.png",
+      "width": 74,
+      "anchorX": 0.5,
+      "anchorY": 0.83,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "granite_4": {
+      "base": "assets/nature/granite_4.png",
+      "width": 64,
       "anchorX": 0.5,
       "anchorY": 0.82,
-      "shadowRx": 11,
-      "shadowRy": 4.8
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "granite_3": {
+      "base": "assets/nature/granite_3.png",
+      "width": 54,
+      "anchorX": 0.5,
+      "anchorY": 0.81,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "granite_2": {
+      "base": "assets/nature/granite_2.png",
+      "width": 44,
+      "anchorX": 0.5,
+      "anchorY": 0.79,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "granite_1": {
+      "base": "assets/nature/granite_1.png",
+      "width": 32,
+      "anchorX": 0.5,
+      "anchorY": 0.78,
+      "shadowRx": 0,
+      "shadowRy": 0
+    },
+    "bush": {
+      "base": "assets/nature/bush.png",
+      "width": 30,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "shadowRx": 12,
+      "shadowRy": 5.5
+    },
+    "bush_autumn": {
+      "base": "assets/nature/bush_autumn.png",
+      "width": 28,
+      "anchorX": 0.5,
+      "anchorY": 0.85,
+      "shadowRx": 11.5,
+      "shadowRy": 5.2
     },
     "berries": {
       "base": "assets/nature/berries.png",
-      "width": 24,
+      "width": 29,
       "anchorX": 0.5,
-      "anchorY": 0.82,
-      "shadowRx": 11,
-      "shadowRy": 4.8
+      "anchorY": 0.85,
+      "shadowRx": 12,
+      "shadowRy": 5.5
     },
     "pebbles": {
       "base": "assets/nature/pebbles.png",
@@ -664,8 +714,212 @@
             "y": 0.2673,
             "rot": 0.0314
           }
+        ],
+        "fish": [
+          {
+            "x": 0.327,
+            "y": 0.2664,
+            "rot": 0.082
+          },
+          {
+            "x": 0.3518,
+            "y": 0.2723,
+            "rot": 0.1065
+          },
+          {
+            "x": 0.3456,
+            "y": 0.2716,
+            "rot": 0.1004
+          },
+          {
+            "x": 0.327,
+            "y": 0.2664,
+            "rot": 0.082
+          },
+          {
+            "x": 0.3456,
+            "y": 0.2716,
+            "rot": 0.1004
+          },
+          {
+            "x": 0.358,
+            "y": 0.275,
+            "rot": 0.1126
+          }
+        ],
+        "bow": [
+          {
+            "x": 0.4082,
+            "y": 0.2622,
+            "rot": 0.0541
+          },
+          {
+            "x": 0.3998,
+            "y": 0.2656,
+            "rot": 0.0445
+          },
+          {
+            "x": 0.3915,
+            "y": 0.2655,
+            "rot": 0.0349
+          },
+          {
+            "x": 0.3915,
+            "y": 0.2655,
+            "rot": 0.0349
+          },
+          {
+            "x": 0.4249,
+            "y": 0.2668,
+            "rot": 0.0733
+          },
+          {
+            "x": 0.4166,
+            "y": 0.2645,
+            "rot": 0.0637
+          }
+        ],
+        "scythe": [
+          {
+            "x": 0.3432,
+            "y": 0.2708,
+            "rot": -0.0314
+          },
+          {
+            "x": 0.3707,
+            "y": 0.2728,
+            "rot": -0.0105
+          },
+          {
+            "x": 0.4668,
+            "y": 0.2883,
+            "rot": 0.0628
+          },
+          {
+            "x": 0.52,
+            "y": 0.3064,
+            "rot": 0.1047
+          },
+          {
+            "x": 0.4936,
+            "y": 0.2946,
+            "rot": 0.0838
+          },
+          {
+            "x": 0.4121,
+            "y": 0.2699,
+            "rot": 0.0209
+          }
+        ],
+        "sow": [
+          {
+            "x": 0.4639,
+            "y": 0.2639,
+            "rot": 0.1082
+          },
+          {
+            "x": 0.4988,
+            "y": 0.2712,
+            "rot": 0.1466
+          },
+          {
+            "x": 0.5162,
+            "y": 0.2737,
+            "rot": 0.1658
+          },
+          {
+            "x": 0.5334,
+            "y": 0.2804,
+            "rot": 0.185
+          },
+          {
+            "x": 0.4988,
+            "y": 0.2712,
+            "rot": 0.1466
+          },
+          {
+            "x": 0.4639,
+            "y": 0.2639,
+            "rot": 0.1082
+          }
+        ],
+        "plant": [
+          {
+            "x": 0.4612,
+            "y": 0.2635,
+            "rot": 0.0942
+          },
+          {
+            "x": 0.5254,
+            "y": 0.2864,
+            "rot": 0.1431
+          },
+          {
+            "x": 0.6181,
+            "y": 0.334,
+            "rot": 0.2164
+          },
+          {
+            "x": 0.5879,
+            "y": 0.3164,
+            "rot": 0.192
+          },
+          {
+            "x": 0.633,
+            "y": 0.3434,
+            "rot": 0.2286
+          },
+          {
+            "x": 0.5095,
+            "y": 0.28,
+            "rot": 0.1309
+          }
+        ],
+        "dress": [
+          {
+            "x": 0.6627,
+            "y": 0.3563,
+            "rot": 0.3892
+          },
+          {
+            "x": 0.6784,
+            "y": 0.367,
+            "rot": 0.4084
+          },
+          {
+            "x": 0.6939,
+            "y": 0.3781,
+            "rot": 0.4276
+          },
+          {
+            "x": 0.6784,
+            "y": 0.367,
+            "rot": 0.4084
+          },
+          {
+            "x": 0.6939,
+            "y": 0.3781,
+            "rot": 0.4276
+          },
+          {
+            "x": 0.6627,
+            "y": 0.3563,
+            "rot": 0.3892
+          }
         ]
-      }
+      },
+      "fishStrip": "assets/humans/villager_fish_strip.png",
+      "fishTunic": "assets/humans/villager_fish_tunic.png",
+      "bowStrip": "assets/humans/villager_bow_strip.png",
+      "bowTunic": "assets/humans/villager_bow_tunic.png",
+      "scytheStrip": "assets/humans/villager_scythe_strip.png",
+      "scytheTunic": "assets/humans/villager_scythe_tunic.png",
+      "sowStrip": "assets/humans/villager_sow_strip.png",
+      "sowTunic": "assets/humans/villager_sow_tunic.png",
+      "plantStrip": "assets/humans/villager_plant_strip.png",
+      "plantTunic": "assets/humans/villager_plant_tunic.png",
+      "dressStrip": "assets/humans/villager_dress_strip.png",
+      "dressTunic": "assets/humans/villager_dress_tunic.png"
     },
     "soldier": {
       "base": "assets/humans/soldier.png",
@@ -881,7 +1135,7 @@
       "base": "assets/humans/hats/hat_fisher.png",
       "anchorX": 0.5,
       "anchorY": 0.62,
-      "width": 6.0
+      "width": 6
     },
     "scholar": {
       "base": "assets/humans/hats/hat_scholar.png",

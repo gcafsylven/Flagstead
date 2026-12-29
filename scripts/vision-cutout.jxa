@@ -1,0 +1,76 @@
+// Usage: osascript -l JavaScript scripts/vision-cutout.jxa <input.png> <output.png>
+ObjC.import('Foundation');
+ObjC.import('Vision');
+ObjC.import('CoreImage');
+ObjC.import('CoreGraphics');
+
+function run(argv) {
+  if (argv.length < 2) {
+    throw new Error('Usage: vision-cutout.jxa <input.png> <output.png>');
+  }
+  const inPath = argv[0];
+  const outPath = argv[1];
+  const inURL = $.NSURL.fileURLWithPath(inPath);
+  const outURL = $.NSURL.fileURLWithPath(outPath);
+
+  const inputImg = $.CIImage.imageWithContentsOfURL(inURL);
+  if (!inputImg || inputImg.isNil()) {
+    throw new Error('Failed to read input image: ' + inPath);
+  }
+
+  const req = $.VNGenerateForegroundInstanceMaskRequest.alloc.init;
+  const handler = $.VNImageRequestHandler.alloc.initWithCIImageOptions(inputImg, $({}));
+  const ok = handler.performRequestsError($.NSArray.arrayWithObject(req), null);
+  if (!ok) {
+    throw new Error('Vision request failed for: ' + inPath);
+  }
+
+  const results = req.results;
+  if (!results || results.count === 0) {
+    throw new Error('No foreground instances detected in: ' + inPath);
+  }
+
+  const obs = results.objectAtIndex(0);
+  const maskBuf = obs.generateScaledMaskForImageForInstancesFromRequestHandlerError(
+    obs.allInstances,
+    handler,
+    null
+  );
+  if (!maskBuf) {
+    throw new Error('Mask generation failed for: ' + inPath);
+  }
+
+  let maskImg = $.CIImage.imageWithCVPixelBuffer(maskBuf);
+  const extent = inputImg.extent;
+  const maskExt = maskImg.extent;
+  if (
+    Math.abs(maskExt.size.width - extent.size.width) > 0.5 ||
+    Math.abs(maskExt.size.height - extent.size.height) > 0.5
+  ) {
+    const sx = extent.size.width / maskExt.size.width;
+    const sy = extent.size.height / maskExt.size.height;
+    maskImg = maskImg.imageByApplyingTransform($.CGAffineTransformMakeScale(sx, sy));
+  }
+
+  const blend = $.CIFilter.filterWithName('CIBlendWithMask');
+  blend.setValueForKey(inputImg, 'inputImage');
+  blend.setValueForKey($.CIImage.emptyImage, 'inputBackgroundImage');
+  blend.setValueForKey(maskImg, 'inputMaskImage');
+  const outImg = blend.outputImage.imageByCroppingToRect(extent);
+
+  const ctx = $.CIContext.contextWithOptions($({}));
+  const cs = $.CGColorSpaceCreateWithName($.kCGColorSpaceSRGB);
+  const wrote = ctx.writePNGRepresentationOfImageToURLFormatColorSpaceOptionsError(
+    outImg,
+    outURL,
+    $.kCIFormatRGBA8,
+    cs,
+    $({}),
+    null
+  );
+  $.CGColorSpaceRelease(cs);
+  if (!wrote) {
+    throw new Error('Failed to write PNG: ' + outPath);
+  }
+  return 'OK ' + Math.round(extent.size.width) + 'x' + Math.round(extent.size.height);
+}

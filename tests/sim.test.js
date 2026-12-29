@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MINERAL, BUILDING_DEFS, CHILD_TIMERS, FACTION, FOOD_GOODS, GOODS, OBJECT_TYPE, RAW_PROTEIN_GOODS, SCENARIOS, SITE_TYPE, TERRAIN, getMineRichnessLevel, getNeighbors, getSENeighbor, getWorkFrameIdx } from '../src/constants.js';
-import { doesRoadEdgeCutBuilding, evaluateSite, isTileUnderBuilding, isWaterTerrain } from '../src/mapGen.js';
+import { doesRoadEdgeCutBuilding, evaluateSite, isTileUnderBuilding, isTree, isWaterTerrain } from '../src/mapGen.js';
 import { findFlagPath, findRoadPath } from '../src/pathfinding.js';
 import { getBuildingUnlockStatus } from '../src/unlocks.js';
 import {
@@ -1063,9 +1063,12 @@ function runTests() {
   assert.ok(hammerHits >= 4, `Should observe >= 4 frame-synced hammer hits, got ${hammerHits}`);
   assert.ok(chopHits >= 4, `Should observe >= 4 frame-synced chop hits, got ${chopHits}`);
 
-  // Verify mountain mine areas (and directly adjacent rim tiles) have ZERO random objects, and slopes are smooth!
+  // Verify mountain mine areas (and directly adjacent rim tiles) have ZERO random objects, slopes are smooth,
+  // and granite formations are clustered in open ground (never inside forests)!
   const mMap = state.map;
   let maxAdjLandStep = 0;
+  let graniteTotal = 0;
+  let graniteClustered = 0;
   for (let y = 1; y < mMap.height - 1; y++) {
     for (let x = 1; x < mMap.width - 1; x++) {
       const i = mMap.idx(x, y);
@@ -1077,6 +1080,16 @@ function runTests() {
           const ni = mMap.idx(nb.x, nb.y);
           assert.equal(mMap.objectType[ni], OBJECT_TYPE.NONE, `Mountain rim tile (${nb.x},${nb.y}) must have zero objects`);
         }
+      }
+      if (mMap.objectType[i] === OBJECT_TYPE.GRANITE) {
+        graniteTotal++;
+        let hasAdjGranite = false;
+        for (const nb of nbs) {
+          const ni = mMap.idx(nb.x, nb.y);
+          assert.equal(isTree(mMap.objectType[ni]), false, `Granite (${x},${y}) must not sit beside tree (${nb.x},${nb.y})`);
+          if (mMap.objectType[ni] === OBJECT_TYPE.GRANITE) hasAdjGranite = true;
+        }
+        if (hasAdjGranite) graniteClustered++;
       }
       if (!isWaterTerrain(t)) {
         for (const nb of nbs) {
@@ -1090,6 +1103,11 @@ function runTests() {
     }
   }
   assert.ok(maxAdjLandStep <= 1.4, `Max adjacent land slope should be smooth (<= 1.4), got ${maxAdjLandStep.toFixed(2)}`);
+  assert.ok(graniteTotal >= 6, `Expected >= 6 granite tiles, got ${graniteTotal}`);
+  assert.ok(
+    graniteClustered / graniteTotal >= 0.75,
+    `Expected >= 75% clustered granite tiles, got ${graniteClustered}/${graniteTotal}`
+  );
 
   console.log(
     `All Flagstead simulation tests passed! Deliveries: ${state.stats.deliveries[FACTION.PLAYER]}, ` +

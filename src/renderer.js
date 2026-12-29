@@ -262,8 +262,16 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
       }
       const obj = map.objectType[i];
       if (obj !== OBJECT_TYPE.NONE) {
+        let ox = pos.wx;
+        let oy = pos.wy;
+        if (isTree(obj) || obj === OBJECT_TYPE.BUSH || obj === OBJECT_TYPE.BERRIES) {
+          // Deterministic organic placement jitter so forests read as natural groves instead of a rigid grid
+          const jh = Math.imul(i ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+          ox += (((jh & 255) / 255) * 2 - 1) * 5.5;
+          oy += ((((jh >>> 8) & 255) / 255) * 2 - 1) * 3.0;
+        }
         const yOff = obj === OBJECT_TYPE.WHEAT ? -4 : 0;
-        drawList.push({ sortY: pos.wy + yOff, kind: 'obj', obj, stage: map.objectStage[i], wx: pos.wx, wy: pos.wy, seed: i });
+        drawList.push({ sortY: oy + yOff, kind: 'obj', obj, stage: map.objectStage[i], wx: ox, wy: oy, seed: i });
       }
       if (map.signMineral[i] !== 0) {
         drawList.push({ sortY: pos.wy + 1, kind: 'sign', mineral: map.signMineral[i], size: map.signSize[i], wx: pos.wx, wy: pos.wy });
@@ -383,7 +391,7 @@ export function renderWorld(ctx, state, camera, uiState, canvasW, canvasH) {
       if (isTree(item.obj)) drawTree(ctx, item.wx, item.wy, item.obj, item.stage, time, item.seed);
       else if (item.obj === OBJECT_TYPE.GRANITE) drawGranite(ctx, item.wx, item.wy, item.stage);
       else if (item.obj === OBJECT_TYPE.WHEAT) drawWheat(ctx, item.wx, item.wy, item.stage, time, item.seed);
-      else if (item.obj === OBJECT_TYPE.BUSH) drawBush(ctx, item.wx, item.wy);
+      else if (item.obj === OBJECT_TYPE.BUSH) drawBush(ctx, item.wx, item.wy, item.seed);
       else drawNatureDecor(ctx, item.wx, item.wy, item.obj, time, item.seed);
     } else if (item.kind === 'sign') {
       drawProspectSign(ctx, item.wx, item.wy, item.mineral, item.size);

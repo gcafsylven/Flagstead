@@ -625,12 +625,10 @@ export function createMap(scenario) {
         }
         return false;
       };
+      const isOpenRockClearing = stoneVal > 0.75 && forestVal < 0.49;
 
       if (t === TERRAIN.DESERT) {
-        if (stoneVal > 0.80 && r < 0.34 && !hasNearbyGranite(x, y, 2.7)) {
-          objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 5 + Math.floor(rng() * 2);
-        } else if (forestVal > 0.67 && r < 0.35) {
+        if (!isOpenRockClearing && forestVal > 0.67 && r < 0.35) {
           objectType[i] = OBJECT_TYPE.TREE_PALM;
           objectStage[i] = 3;
         } else if (r < 0.058) {
@@ -690,10 +688,7 @@ export function createMap(scenario) {
       }
 
       if (t === TERRAIN.DRYLAND) {
-        if (stoneVal > 0.76 && r < 0.42 && !hasNearbyGranite(x, y, 2.6)) {
-          objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 5 + Math.floor(rng() * 2);
-        } else if (forestVal > 0.60 && r < 0.46) {
+        if (!isOpenRockClearing && forestVal > 0.60 && r < 0.46) {
           objectType[i] = r < 0.26 ? OBJECT_TYPE.TREE_CYPRESS : OBJECT_TYPE.TREE_OAK;
           objectStage[i] = 3;
         } else if (r < 0.055) {
@@ -716,10 +711,7 @@ export function createMap(scenario) {
       }
 
       if (t === TERRAIN.HIGHLAND) {
-        if (stoneVal > 0.74 && r < 0.42 && !hasNearbyGranite(x, y, 2.6)) {
-          objectType[i] = OBJECT_TYPE.GRANITE;
-          objectStage[i] = 5 + Math.floor(rng() * 2);
-        } else if (forestVal > 0.50 && r < 0.74) {
+        if (!isOpenRockClearing && forestVal > 0.50 && r < 0.74) {
           const tr = rng();
           objectType[i] =
             tr < 0.45 ? OBJECT_TYPE.TREE_PINE :
@@ -748,16 +740,12 @@ export function createMap(scenario) {
       }
 
       // Lush GRASS & MEADOW valleys packed with vibrant botanical & historical details!
-      if (stoneVal > 0.76 && r < 0.40 && !hasNearbyGranite(x, y, 2.6)) {
-        objectType[i] = OBJECT_TYPE.GRANITE;
-        objectStage[i] = 5 + Math.floor(rng() * 2);
-      } else if (forestVal > 0.55 && r < 0.72) {
+      if (!isOpenRockClearing && forestVal > 0.54 && r < 0.78) {
         const tr = rng();
         objectType[i] =
-          tr < 0.34 ? OBJECT_TYPE.TREE_PINE :
-          tr < 0.64 ? OBJECT_TYPE.TREE_OAK :
-          tr < 0.80 ? OBJECT_TYPE.TREE_BIRCH :
-          tr < 0.91 ? OBJECT_TYPE.TREE_CYPRESS : OBJECT_TYPE.TREE_AUTUMN;
+          tr < 0.30 ? OBJECT_TYPE.TREE_PINE :
+          tr < 0.56 ? OBJECT_TYPE.TREE_OAK :
+          tr < 0.80 ? OBJECT_TYPE.TREE_BIRCH : OBJECT_TYPE.TREE_AUTUMN;
         objectStage[i] = 3;
       } else if (r < 0.036) {
         objectType[i] = OBJECT_TYPE.MUSHROOMS;
@@ -796,31 +784,116 @@ export function createMap(scenario) {
     }
   }
 
-  // Guarantee starter forest grove & 2-3 well-spaced grand mountain granite outcrops for both starts
+  // Combined Granite Quarry Cluster Pass: form cohesive multi-rock massifs in open non-forest clearings!
+  const isGraniteTerrain = (t) =>
+    t === TERRAIN.GRASS || t === TERRAIN.MEADOW || t === TERRAIN.HIGHLAND || t === TERRAIN.DRYLAND || t === TERRAIN.DESERT;
+
+  const hasNearbyGraniteGlobal = (gx, gy, minDist = 7.2) => {
+    const rad = Math.ceil(minDist);
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        if (Math.hypot(dx, dy) < minDist && objectType[idx(nx, ny)] === OBJECT_TYPE.GRANITE) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const hasNearbyTree = (gx, gy, minDist = 2.0) => {
+    const rad = Math.ceil(minDist);
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        if (gridDist(gx, gy, nx, ny) <= minDist && isTree(objectType[idx(nx, ny)])) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const clearTreesNear = (gx, gy, maxDist = 2.0) => {
+    const rad = Math.ceil(maxDist);
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const ni = idx(nx, ny);
+        if (gridDist(gx, gy, nx, ny) <= maxDist && isTree(objectType[ni])) {
+          objectType[ni] = OBJECT_TYPE.NONE;
+          objectStage[ni] = 0;
+        }
+      }
+    }
+  };
+
+  for (let y = 4; y < height - 4; y++) {
+    for (let x = 4; x < width - 4; x++) {
+      const i = idx(x, y);
+      if (isMountainOrRim(x, y) || !isGraniteTerrain(terrain[i])) continue;
+      if (gridDist(x, y, playerStart.x, playerStart.y) <= 4.2) continue;
+      if (hasAI && gridDist(x, y, aiStart.x, aiStart.y) <= 4.2) continue;
+
+      const forestVal = fbm(x * 0.14, y * 0.14, seed + 707, 3);
+      const stoneVal = fbm(x * 0.23, y * 0.23, seed + 808, 2);
+      if (stoneVal <= 0.72 || forestVal >= 0.47) continue;
+      if (hasNearbyGraniteGlobal(x, y, 7.2) || hasNearbyTree(x, y, 2.3)) continue;
+
+      const nbs = getNeighbors(x, y, width, height)
+        .filter((nb) => {
+          if (nb.x < 4 || nb.y < 4 || nb.x >= width - 4 || nb.y >= height - 4) return false;
+          const ni = idx(nb.x, nb.y);
+          if (isMountainOrRim(nb.x, nb.y) || !isGraniteTerrain(terrain[ni])) return false;
+          if (gridDist(nb.x, nb.y, playerStart.x, playerStart.y) <= 4.0) return false;
+          if (hasAI && gridDist(nb.x, nb.y, aiStart.x, aiStart.y) <= 4.0) return false;
+          if (hasNearbyTree(nb.x, nb.y, 2.0)) return false;
+          return true;
+        });
+      if (nbs.length < 2) continue;
+
+      // Shuffle candidate neighbors deterministically and pick 2–4 combined granite boulders!
+      for (let k = nbs.length - 1; k > 0; k--) {
+        const j = Math.floor(rng() * (k + 1));
+        const tmp = nbs[k]; nbs[k] = nbs[j]; nbs[j] = tmp;
+      }
+      const clusterExtras = nbs.slice(0, Math.min(nbs.length, 2 + Math.floor(rng() * 3)));
+      objectType[i] = OBJECT_TYPE.GRANITE;
+      objectStage[i] = 6;
+      for (const nb of clusterExtras) {
+        const ni = idx(nb.x, nb.y);
+        objectType[ni] = OBJECT_TYPE.GRANITE;
+        objectStage[ni] = 4 + Math.floor(rng() * 3);
+      }
+    }
+  }
+
+  // Guarantee starter forest grove & a combined 3–4 rock granite quarry massif in open ground for both starts
   const ensureStarterResources = (start) => {
     const outcropOffsets = [
-      [-5, -2],
-      [-3, -4],
-      [-6, 1],
+      [-5, -2, 6],
+      [-6, -2, 6],
+      [-5, -1, 5],
+      [-4, -2, 5],
     ];
-    let placedOutcrops = 0;
-    for (const [ox, oy] of outcropOffsets) {
+    for (const [ox, oy, st] of outcropOffsets) {
       const x = Math.max(4, Math.min(width - 5, start.x + ox));
       const y = Math.max(4, Math.min(height - 5, start.y + oy));
       const i = idx(x, y);
-      if (!isMountainOrRim(x, y) && (terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW || terrain[i] === TERRAIN.HIGHLAND) && gridDist(x, y, start.x, start.y) > 3.2) {
+      if (
+        !isMountainOrRim(x, y) &&
+        (terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW || terrain[i] === TERRAIN.HIGHLAND) &&
+        gridDist(x, y, start.x, start.y) > 3.2
+      ) {
+        clearTreesNear(x, y, 2.0);
         objectType[i] = OBJECT_TYPE.GRANITE;
-        objectStage[i] = 6;
-        placedOutcrops++;
-      }
-    }
-    if (placedOutcrops < 2) {
-      const gx = Math.max(4, Math.min(width - 5, start.x - 4));
-      const gy = Math.max(4, Math.min(height - 5, start.y - 2));
-      const gi = idx(gx, gy);
-      if (!isMountainOrRim(gx, gy) && (terrain[gi] === TERRAIN.GRASS || terrain[gi] === TERRAIN.MEADOW || terrain[gi] === TERRAIN.HIGHLAND) && gridDist(gx, gy, start.x, start.y) > 3.0) {
-        objectType[gi] = OBJECT_TYPE.GRANITE;
-        objectStage[gi] = 6;
+        objectStage[i] = st;
       }
     }
 
@@ -832,10 +905,18 @@ export function createMap(scenario) {
         const y = fy + dy;
         if (x < 4 || y < 4 || x >= width - 4 || y >= height - 4) continue;
         const i = idx(x, y);
-        if (!isMountainOrRim(x, y) && (terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW) && gridDist(x, y, start.x, start.y) > 3.5) {
-          if (objectType[i] === OBJECT_TYPE.NONE && rng() < 0.78) {
+        if (
+          !isMountainOrRim(x, y) &&
+          (terrain[i] === TERRAIN.GRASS || terrain[i] === TERRAIN.MEADOW) &&
+          gridDist(x, y, start.x, start.y) > 3.5 &&
+          !hasNearbyGraniteGlobal(x, y, 2.2)
+        ) {
+          if (objectType[i] === OBJECT_TYPE.NONE && rng() < 0.84) {
             const tr = rng();
-            objectType[i] = tr < 0.42 ? OBJECT_TYPE.TREE_OAK : tr < 0.78 ? OBJECT_TYPE.TREE_PINE : OBJECT_TYPE.TREE_BIRCH;
+            objectType[i] =
+              tr < 0.30 ? OBJECT_TYPE.TREE_PINE :
+              tr < 0.55 ? OBJECT_TYPE.TREE_OAK :
+              tr < 0.80 ? OBJECT_TYPE.TREE_BIRCH : OBJECT_TYPE.TREE_AUTUMN;
             objectStage[i] = 3;
           }
         }
@@ -846,13 +927,47 @@ export function createMap(scenario) {
   ensureStarterResources(playerStart);
   if (hasAI) ensureStarterResources(aiStart);
 
-  // Final defensive cleanup: guarantee zero random objects inside or bordering mountain mine areas
+  // Woodland-edge bush pass: tuck lush green, autumn amber, and berry shrubs along treeline borders
+  for (let y = 2; y < height - 2; y++) {
+    for (let x = 2; x < width - 2; x++) {
+      const i = idx(x, y);
+      if (objectType[i] !== OBJECT_TYPE.NONE) continue;
+      if (isMountainOrRim(x, y)) continue;
+      const t = terrain[i];
+      if (t !== TERRAIN.GRASS && t !== TERRAIN.MEADOW && t !== TERRAIN.HIGHLAND) continue;
+      if (gridDist(x, y, playerStart.x, playerStart.y) <= 3.2) continue;
+      if (hasAI && gridDist(x, y, aiStart.x, aiStart.y) <= 3.2) continue;
+
+      let treeNeighbors = 0;
+      for (const nb of getNeighbors(x, y)) {
+        if (nb.x < 0 || nb.y < 0 || nb.x >= width || nb.y >= height) continue;
+        if (isTree(objectType[idx(nb.x, nb.y)])) treeNeighbors++;
+      }
+      if (treeNeighbors >= 1 && treeNeighbors <= 3 && rng() < 0.41) {
+        objectType[i] = rng() < 0.17 ? OBJECT_TYPE.BERRIES : OBJECT_TYPE.BUSH;
+        objectStage[i] = 1;
+      }
+    }
+  }
+
+  // Final defensive cleanup: guarantee zero random objects inside or bordering mountain mine areas,
+  // and zero trees directly touching granite quarry formations!
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
+      const i = idx(x, y);
       if (isMountainOrRim(x, y)) {
-        const i = idx(x, y);
         objectType[i] = OBJECT_TYPE.NONE;
         objectStage[i] = 0;
+        continue;
+      }
+      if (objectType[i] === OBJECT_TYPE.GRANITE) {
+        for (const nb of getNeighbors(x, y, width, height)) {
+          const ni = idx(nb.x, nb.y);
+          if (isTree(objectType[ni])) {
+            objectType[ni] = OBJECT_TYPE.NONE;
+            objectStage[ni] = 0;
+          }
+        }
       }
     }
   }

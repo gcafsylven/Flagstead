@@ -493,7 +493,7 @@ export function dispatchOutdoorWorker(state, bld, worker, def) {
           const nbs = getNeighbors(x, y, map.width, map.height);
           const nearBlocked = nbs.some((nb) => {
             const ni = map.idx(nb.x, nb.y);
-            return state.buildingAt.has(ni) || map.terrain[ni] === TERRAIN.MOUNTAIN;
+            return state.buildingAt.has(ni) || map.terrain[ni] === TERRAIN.MOUNTAIN || map.objectType[ni] === OBJECT_TYPE.GRANITE;
           });
           if (!nearBlocked) {
             const score = d + Math.random() * 2.5;

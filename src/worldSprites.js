@@ -111,6 +111,18 @@ export async function initWorldSprites() {
         if (def.mineTunic) loadImage(`humans:${k}:mine:tunic`, def.mineTunic);
         if (def.buildStrip) loadImage(`humans:${k}:build`, def.buildStrip);
         if (def.buildTunic) loadImage(`humans:${k}:build:tunic`, def.buildTunic);
+        if (def.fishStrip) loadImage(`humans:${k}:fish`, def.fishStrip);
+        if (def.fishTunic) loadImage(`humans:${k}:fish:tunic`, def.fishTunic);
+        if (def.bowStrip) loadImage(`humans:${k}:bow`, def.bowStrip);
+        if (def.bowTunic) loadImage(`humans:${k}:bow:tunic`, def.bowTunic);
+        if (def.scytheStrip) loadImage(`humans:${k}:scythe`, def.scytheStrip);
+        if (def.scytheTunic) loadImage(`humans:${k}:scythe:tunic`, def.scytheTunic);
+        if (def.sowStrip) loadImage(`humans:${k}:sow`, def.sowStrip);
+        if (def.sowTunic) loadImage(`humans:${k}:sow:tunic`, def.sowTunic);
+        if (def.plantStrip) loadImage(`humans:${k}:plant`, def.plantStrip);
+        if (def.plantTunic) loadImage(`humans:${k}:plant:tunic`, def.plantTunic);
+        if (def.dressStrip) loadImage(`humans:${k}:dress`, def.dressStrip);
+        if (def.dressTunic) loadImage(`humans:${k}:dress:tunic`, def.dressTunic);
         if (Array.isArray(def.animations)) {
           def.animations.forEach((src, idx) => loadImage(`humans:${k}:f${idx}`, src));
         }
@@ -482,39 +494,80 @@ export function drawSiteSprite(ctx, key, wx, wy, hovered = false) {
   return true;
 }
 
+function hashSeed(seed) {
+  return Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+}
+
 export function drawNatureSprite(ctx, key, wx, wy, scale, sway = 0, seed = 0, time = 0) {
   const def = manifest?.nature?.[key];
   const entry = imageCache.get(`nature:${key}`);
   if (!def || !entry || !entry.loaded || !entry.img.naturalWidth) return false;
 
+  const h = hashSeed(seed);
+  const isTreeSprite = key.startsWith('tree_');
+  const isBushSprite = key === 'bush' || key === 'bush_autumn' || key === 'berries';
+  // Micro-variation (0.88..1.12) & non-checkerboard 50% horizontal flip so forests never look stamped!
+  const sizeVar = (isTreeSprite || isBushSprite) ? (0.88 + (((h >>> 8) & 255) / 255) * 0.24) : 1.0;
+  const effScale = scale * sizeVar;
+
   const img = entry.img;
   const natW = img.naturalWidth;
   const natH = img.naturalHeight;
-  const drawW = def.width * scale;
+  const drawW = def.width * effScale;
   const drawH = (drawW * natH) / natW;
-  const flipX = (seed & 1) === 1 ? -1 : 1;
-  const isTreeSprite = key.startsWith('tree_');
+  const flipX = ((h >>> 3) & 1) === 1 ? -1 : 1;
 
   ctx.save();
   ctx.translate(wx, wy);
 
-  // Subtle organic root dirt/humus patch under trees so trunks blend naturally into the grass!
+  // Compact subtle root-soil blend under tree trunks so roots settle naturally into grass
   if (isTreeSprite) {
-    drawGroundDecal(ctx, 'yard_small', 0, 1.5 * scale, drawW * 0.54, drawW * 0.24, 0.36);
+    drawGroundDecal(ctx, 'yard_small', 0, 1.2 * effScale, drawW * 0.34, drawW * 0.15, 0.20);
   }
 
-  // Soft PNG shadow that barely shifts with wind gusts (skip flat water/flower decals with shadowRx === 0)
+  // Grounded PNG shadows aligned to the top-left sunlight (skip flat water/flower decals with shadowRx === 0)
   if ((def.shadowRx ?? 12) > 0) {
-    const shKind = isTreeSprite ? 'canopy' : 'ground';
-    const shX = 3 * scale + sway * (isTreeSprite ? 0.08 : 0.45);
-    const shY = 1.5;
-    const rx = (def.shadowRx || 12) * scale * (isTreeSprite ? 1.38 : 1.25);
-    const ry = (def.shadowRy || 5.5) * scale * (isTreeSprite ? 1.48 : 1.35);
-    if (!drawShadowSprite(ctx, shKind, shX, shY, rx, ry, 0.92)) {
-      ctx.fillStyle = 'rgba(10, 24, 8, 0.26)';
-      ctx.beginPath();
-      ctx.ellipse(4 * scale + sway * (isTreeSprite ? 0.08 : 0.55), 1.5, (def.shadowRx || 13) * scale, (def.shadowRy || 5.5) * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
+    if (isTreeSprite) {
+      // Layer 1: wide soft cast canopy shadow shifted down-right
+      const shX = 5.5 * effScale + sway * 0.08;
+      const shY = 2.6 * effScale;
+      const rx = (def.shadowRx || 18) * effScale * 1.42;
+      const ry = (def.shadowRy || 8.5) * effScale * 1.48;
+      if (!drawShadowSprite(ctx, 'canopy', shX, shY, rx, ry, 0.94)) {
+        ctx.fillStyle = 'rgba(15, 30, 10, 0.30)';
+        ctx.beginPath();
+        ctx.ellipse(shX, shY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Layer 2: tight dark root contact shadow anchoring flared roots to the ground
+      if (!drawShadowSprite(ctx, 'canopy', 1.4 * effScale, 0.8 * effScale, rx * 0.44, ry * 0.44, 0.82)) {
+        ctx.fillStyle = 'rgba(12, 24, 8, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(1.4 * effScale, 0.8 * effScale, rx * 0.44, ry * 0.44, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (isBushSprite) {
+      const shX = 2.8 * effScale;
+      const shY = 1.6 * effScale;
+      const rx = (def.shadowRx || 12) * effScale * 1.24;
+      const ry = (def.shadowRy || 5.5) * effScale * 1.28;
+      if (!drawShadowSprite(ctx, 'ground', shX, shY, rx, ry, 0.88)) {
+        ctx.fillStyle = 'rgba(15, 30, 10, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(shX, shY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      const shX = 3 * effScale + sway * 0.45;
+      const shY = 1.5;
+      const rx = (def.shadowRx || 12) * effScale * 1.25;
+      const ry = (def.shadowRy || 5.5) * effScale * 1.35;
+      if (!drawShadowSprite(ctx, 'ground', shX, shY, rx, ry, 0.92)) {
+        ctx.fillStyle = 'rgba(10, 24, 8, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(4 * effScale + sway * 0.55, 1.5, (def.shadowRx || 13) * effScale, (def.shadowRy || 5.5) * effScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 

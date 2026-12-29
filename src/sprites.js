@@ -91,9 +91,11 @@ export function drawTree(ctx, wx, wy, type, stage, time, seed) {
         ctx.translate(wx, wy);
         const lx = (leafT * 24 - 4) + Math.sin(leafT * 10 + seed) * 3;
         const ly = -24 + leafT * 26 + Math.cos(leafT * 8) * 2;
-        ctx.fillStyle = type === OBJECT_TYPE.TREE_BIRCH
-          ? 'rgba(185, 224, 92, 0.85)'
-          : 'rgba(116, 178, 72, 0.82)';
+        ctx.fillStyle = type === OBJECT_TYPE.TREE_AUTUMN
+          ? 'rgba(224, 134, 48, 0.85)'
+          : type === OBJECT_TYPE.TREE_BIRCH
+            ? 'rgba(185, 224, 92, 0.85)'
+            : 'rgba(116, 178, 72, 0.82)';
         ctx.beginPath();
         ctx.ellipse(lx, ly, 1.8, 1.0, leafT * 5, 0, Math.PI * 2);
         ctx.fill();
@@ -340,8 +342,10 @@ export function drawNatureDecor(ctx, wx, wy, obj, time, seed = 0) {
   drawNatureDecorFallback(ctx, wx, wy, obj, time, seed);
 }
 
-export function drawBush(ctx, wx, wy) {
-  if (drawNatureSprite(ctx, 'bush', wx, wy, 1.0, 0, Math.round(wx + wy))) {
+export function drawBush(ctx, wx, wy, seed = 0) {
+  const h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+  const key = (h % 100) < 35 ? 'bush_autumn' : 'bush';
+  if (drawNatureSprite(ctx, key, wx, wy, 1.0, 0, seed)) {
     return;
   }
   drawBushFallback(ctx, wx, wy);

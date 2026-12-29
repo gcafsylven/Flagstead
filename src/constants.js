@@ -9,6 +9,12 @@ export const WORK_ANIM_FPS = {
   chop: 7.2,
   mine: 6.8,
   build: 7.8,
+  fish: 3.4,
+  bow: 5.2,
+  scythe: 6.4,
+  sow: 5.8,
+  plant: 5.6,
+  dress: 6.2,
 };
 
 export function getWorkFrameIdx(time, settlerId, workKind, workFrames = 6) {

@@ -596,13 +596,24 @@ export function onSettlerArrived(state, s) {
   // Outdoor worker arriving at tree/rock/wheat/shore
   if (s.state === 'outdoor_going') {
     if (s.workSub === 'fish') {
-      // Orient fisher toward adjacent water tile so fishing rod casts over water!
+      // Orient fisher directly toward the target water shoal (or fallback adjacent water tile) so the rod casts over water!
       const gx = Math.round(s.x);
       const gy = Math.round(s.y);
-      const nbs = getNeighbors(gx, gy, state.map.width, state.map.height);
-      const waterNb = nbs.find((nb) => isWaterTerrain(state.map.terrain[state.map.idx(nb.x, nb.y)]));
-      if (waterNb) {
-        updateSettlerHeading(s, waterNb.x - gx, waterNb.y - gy);
+      let wx = null;
+      let wy = null;
+      if (s.fishWaterIdx >= 0 && isWaterTerrain(state.map.terrain[s.fishWaterIdx])) {
+        wx = s.fishWaterIdx % state.map.width;
+        wy = Math.floor(s.fishWaterIdx / state.map.width);
+      } else {
+        const nbs = getNeighbors(gx, gy, state.map.width, state.map.height);
+        const waterNb = nbs.find((nb) => isWaterTerrain(state.map.terrain[state.map.idx(nb.x, nb.y)]));
+        if (waterNb) {
+          wx = waterNb.x;
+          wy = waterNb.y;
+        }
+      }
+      if (wx !== null && wy !== null) {
+        updateSettlerHeading(s, wx - gx, wy - gy);
       }
     } else if (s.workSub === 'chop' || s.workSub === 'quarry') {
       // Consistent 3/4 right-facing stance into the tree trunk or granite boulder!

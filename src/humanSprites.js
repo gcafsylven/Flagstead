@@ -128,6 +128,136 @@ function drawWorkerHat(ctx, hatKey, def, animName, frameIdx, dx, dy, drawW, draw
   ctx.restore();
 }
 
+function drawWalkingRoleTool(ctx, role, charScale, sizeRatio, frameIdx, isMoving) {
+  let tool = null;
+  if (role === 'fisher') tool = 'rod';
+  else if (role === 'hunter') tool = 'bow';
+  else if (role === 'scout') tool = 'staff';
+  else if (role === 'woodcutter') tool = 'axe';
+  else if (role === 'stonemason' || role === 'miner' || role === 'geologist') tool = 'pickaxe';
+  else if (role === 'farmer') tool = 'scythe';
+  else if (role === 'forester') tool = 'spade';
+  else if (role === 'builder' || role === 'carpenter') tool = 'hammer';
+  if (!tool) return;
+
+  const sc = sizeRatio * charScale;
+  const swing = isMoving ? Math.sin((frameIdx / 8) * Math.PI * 2) * 0.14 : 0;
+  ctx.save();
+  ctx.translate(4.8 * sc, -13.0 * sc);
+  ctx.rotate(swing);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (tool === 'rod') {
+    ctx.strokeStyle = '#a87c3e';
+    ctx.lineWidth = 1.65 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-2.5 * sc, 3.0 * sc);
+    ctx.lineTo(13.5 * sc, -11.0 * sc);
+    ctx.stroke();
+    // Tiny dangling line & red-white bobber while walking
+    ctx.strokeStyle = 'rgba(232, 244, 252, 0.85)';
+    ctx.lineWidth = 0.7 * sc;
+    ctx.beginPath();
+    ctx.moveTo(13.5 * sc, -11.0 * sc);
+    ctx.lineTo(13.5 * sc, -5.0 * sc);
+    ctx.stroke();
+    ctx.fillStyle = '#dd342c';
+    ctx.beginPath();
+    ctx.arc(13.5 * sc, -4.4 * sc, 1.35 * sc, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f4f2ec';
+    ctx.beginPath();
+    ctx.arc(13.5 * sc, -4.4 * sc, 1.35 * sc, 0, Math.PI);
+    ctx.fill();
+  } else if (tool === 'bow') {
+    ctx.strokeStyle = '#7c4c24';
+    ctx.lineWidth = 1.65 * sc;
+    ctx.beginPath();
+    ctx.arc(1.5 * sc, -1.5 * sc, 7.6 * sc, -Math.PI * 0.44, Math.PI * 0.44);
+    ctx.stroke();
+    ctx.strokeStyle = '#ebe2cc';
+    ctx.lineWidth = 0.7 * sc;
+    ctx.beginPath();
+    ctx.moveTo(2.9 * sc, -8.9 * sc);
+    ctx.lineTo(2.9 * sc, 5.9 * sc);
+    ctx.stroke();
+  } else if (tool === 'staff') {
+    ctx.strokeStyle = '#6f4824';
+    ctx.lineWidth = 1.7 * sc;
+    ctx.beginPath();
+    ctx.moveTo(2.2 * sc, 12.2 * sc);
+    ctx.lineTo(5.2 * sc, -13.5 * sc);
+    ctx.stroke();
+  } else if (tool === 'scythe') {
+    ctx.strokeStyle = '#7d5228';
+    ctx.lineWidth = 1.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-2.2 * sc, 7.5 * sc);
+    ctx.lineTo(6.2 * sc, -10.5 * sc);
+    ctx.stroke();
+    ctx.strokeStyle = '#c8d6e2';
+    ctx.lineWidth = 1.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(6.2 * sc, -10.5 * sc);
+    ctx.quadraticCurveTo(10.8 * sc, -9.2 * sc, 12.0 * sc, -4.2 * sc);
+    ctx.stroke();
+  } else if (tool === 'spade') {
+    ctx.strokeStyle = '#7d5228';
+    ctx.lineWidth = 1.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-1.5 * sc, 6.8 * sc);
+    ctx.lineTo(6.0 * sc, -7.8 * sc);
+    ctx.stroke();
+    ctx.fillStyle = '#bccad6';
+    ctx.beginPath();
+    ctx.moveTo(4.2 * sc, -7.2 * sc);
+    ctx.lineTo(8.0 * sc, -6.4 * sc);
+    ctx.lineTo(7.4 * sc, -11.4 * sc);
+    ctx.closePath();
+    ctx.fill();
+  } else if (tool === 'axe') {
+    ctx.strokeStyle = '#764d26';
+    ctx.lineWidth = 1.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-1.6 * sc, 4.8 * sc);
+    ctx.lineTo(5.6 * sc, -7.4 * sc);
+    ctx.stroke();
+    ctx.fillStyle = '#c5d3df';
+    ctx.beginPath();
+    ctx.moveTo(4.0 * sc, -5.8 * sc);
+    ctx.lineTo(7.6 * sc, -9.2 * sc);
+    ctx.lineTo(9.0 * sc, -4.8 * sc);
+    ctx.closePath();
+    ctx.fill();
+  } else if (tool === 'pickaxe') {
+    ctx.strokeStyle = '#764d26';
+    ctx.lineWidth = 1.6 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-1.6 * sc, 4.8 * sc);
+    ctx.lineTo(5.6 * sc, -7.6 * sc);
+    ctx.stroke();
+    ctx.strokeStyle = '#c8d4de';
+    ctx.lineWidth = 1.65 * sc;
+    ctx.beginPath();
+    ctx.moveTo(1.2 * sc, -7.6 * sc);
+    ctx.quadraticCurveTo(5.8 * sc, -9.4 * sc, 9.8 * sc, -5.4 * sc);
+    ctx.stroke();
+  } else if (tool === 'hammer') {
+    ctx.strokeStyle = '#764d26';
+    ctx.lineWidth = 1.55 * sc;
+    ctx.beginPath();
+    ctx.moveTo(-1.0 * sc, 3.6 * sc);
+    ctx.lineTo(4.6 * sc, -5.8 * sc);
+    ctx.stroke();
+    ctx.fillStyle = '#aebbc7';
+    ctx.beginPath();
+    ctx.roundRect(2.2 * sc, -8.2 * sc, 5.2 * sc, 3.4 * sc, 0.8 * sc);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, time, drawGoodIconFn) {
   const def = getManifestSection('humans')?.[key];
   if (!def) return false;
@@ -220,13 +350,18 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
     }
   }
 
-  // A1: Dedicated Multi-Frame Working Strip (Chopping / Mining / Hammering!)
+  // A1: Dedicated Multi-Frame Working Strip (Fish / Bow / Scythe / Sow / Plant / Dress / Chop / Mine / Build!)
   if (isWorking) {
-    const workKind = s.workSub === 'chop'
-      ? 'chop'
-      : (s.workSub === 'quarry' || s.workSub === 'till' || s.state === 'prospecting')
-        ? 'mine'
-        : 'build';
+    let workKind = 'build';
+    if (s.state === 'hunter_aiming') workKind = 'bow';
+    else if (s.state === 'hunter_dressing') workKind = 'dress';
+    else if (s.workSub === 'chop') workKind = 'chop';
+    else if (s.workSub === 'quarry' || s.workSub === 'till' || s.state === 'prospecting') workKind = 'mine';
+    else if (s.workSub === 'fish') workKind = 'fish';
+    else if (s.workSub === 'harvest') workKind = 'scythe';
+    else if (s.workSub === 'water_sow' || s.workSub === 'sow') workKind = 'sow';
+    else if (s.workSub === 'plant') workKind = 'plant';
+
     const workEntry = getCachedImage(`humans:${key}:${workKind}`);
     const workTunic = getCachedImage(`humans:${key}:${workKind}:tunic`);
     if (workEntry && workEntry.loaded && workEntry.img.naturalWidth) {
@@ -237,23 +372,75 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
       const drawH = def.height * (cellH / 160) * charScale;
       const drawW = (drawH * cellW) / cellH;
       const frameIdx = getWorkFrameIdx(time, s.id, workKind, workCount);
-      const dx = -drawW * 0.41;
+      const hipAnchor = workKind === 'fish' ? 0.30 : (workKind === 'bow' || workKind === 'scythe') ? 0.38 : 0.41;
+      const dx = -drawW * hipAnchor;
       const dy = -drawH * (def.anchorY ?? 0.94);
 
       drawRivalRing();
       ctx.save();
       ctx.scale(flipX, 1);
+
+      // Calm expanding translucent water ripples beneath the fishing bobber (zero woodchips!)
+      if (workKind === 'fish') {
+        const bx = drawW * 0.56;
+        const by = 1.6 * charScale;
+        for (let r = 0; r < 2; r++) {
+          const rip = (time * 0.62 + (s.id || 0) * 0.29 + r * 0.5) % 1;
+          ctx.strokeStyle = `rgba(220, 246, 255, ${(1 - rip) * 0.58})`;
+          ctx.lineWidth = (0.95 - rip * 0.3) * charScale;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, (2.2 + rip * 7.2) * charScale, (1.0 + rip * 3.1) * charScale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
       ctx.drawImage(workImg, frameIdx * cellW, 0, cellW, cellH, dx, dy, drawW, drawH);
       drawWorkerHat(ctx, hatKey, def, workKind, frameIdx, dx, dy, drawW, drawH, charScale);
 
-      // Flying woodchips / stone sparks on the exact impact frame (frameIdx === 4)!
-      if (frameIdx === 4) {
-        ctx.fillStyle = s.workSub === 'quarry' ? '#e8e2d5' : '#f2c879';
+      // Accurate per-occupation strike/action particles!
+      if ((workKind === 'chop' || workKind === 'build') && frameIdx === 4) {
+        ctx.fillStyle = '#f2c879';
         for (let k = 0; k < 3; k++) {
           const px = (12 + k * 2.5) * sizeRatio * charScale;
           const py = (-drawH * 0.28 - (2 - k) * 3.2) * charScale;
           ctx.beginPath();
           ctx.arc(px, py, 1.3 * sizeRatio * charScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (workKind === 'mine' && frameIdx === 4) {
+        ctx.fillStyle = s.workSub === 'till' ? '#8c6239' : '#e8e2d5';
+        for (let k = 0; k < 3; k++) {
+          const px = (12 + k * 2.5) * sizeRatio * charScale;
+          const py = (-drawH * 0.28 - (2 - k) * 3.0) * charScale;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.3 * sizeRatio * charScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (workKind === 'scythe' && (frameIdx === 3 || frameIdx === 4)) {
+        ctx.fillStyle = '#f2ca4b';
+        for (let k = 0; k < 3; k++) {
+          const px = (13 + k * 3.0) * sizeRatio * charScale;
+          const py = (-drawH * 0.22 - k * 2.6) * charScale;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.25 * sizeRatio * charScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (workKind === 'sow' && (frameIdx === 3 || frameIdx === 4)) {
+        ctx.fillStyle = s.workSub === 'water_sow' ? '#78d0ff' : '#f2d16b';
+        for (let k = 0; k < 3; k++) {
+          const px = (12 + k * 3.4) * sizeRatio * charScale;
+          const py = (-drawH * 0.34 + k * 3.2) * charScale;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.2 * sizeRatio * charScale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (workKind === 'plant' && frameIdx === 4) {
+        ctx.fillStyle = '#6fd458';
+        for (let k = 0; k < 3; k++) {
+          const px = (11 + k * 2.4) * sizeRatio * charScale;
+          const py = (-drawH * 0.16 - k * 2.6) * charScale;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.2 * sizeRatio * charScale, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -349,6 +536,9 @@ export function drawHumanSprite(ctx, key, s, isMoving, phase, flipX, charScale, 
     ctx.scale(flipX, breathScaleY);
     ctx.drawImage(stripImg, frameIdx * cellW, 0, cellW, cellH, dx, dy, drawW, drawH);
     drawWorkerHat(ctx, hatKey, def, 'walk', frameIdx, dx, dy, drawW, drawH, charScale);
+    if (!s.carrying && !isWorking) {
+      drawWalkingRoleTool(ctx, s.role, charScale, sizeRatio, frameIdx, isMoving);
+    }
 
     if (s.hitFlash > 0) {
       ctx.globalAlpha = 0.45;
