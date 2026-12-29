@@ -323,7 +323,7 @@ export function tryPlaceSelected(app, v) {
   const site = map.siteCache[v.idx];
   const onPlayerMountain = map.owner[v.idx] === FACTION.PLAYER && map.terrain[v.idx] === TERRAIN.MOUNTAIN;
   if (def.size === SITE_TYPE.MINE && (site === SITE_TYPE.MINE || onPlayerMountain)) {
-    if (map.objectType[v.idx] !== OBJECT_TYPE.SIGN) {
+    if (!map.signMineral[v.idx]) {
       const msg = 'Send out a Geologist from a nearby flag to prospect this mountain first!';
       pushNotification(state, msg, 'warning');
       app.buildBar.flashWarning(msg);
