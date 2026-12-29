@@ -16,6 +16,9 @@ import { UIController } from './ui.js';
 import { BuildBar, tryPlaceSelected } from './buildBar.js';
 import { whenBuildingSpritesReady } from './buildingSprites.js';
 import { whenWorldSpritesReady } from './worldSprites.js';
+import { initVersionCheck } from './version.js';
+
+initVersionCheck();
 
 class FlagsteadApp {
   constructor() {

@@ -267,3 +267,11 @@
   }
 }
 
+.gm-ver {
+  font-size: 11px;
+  color: #b8a47e;
+  text-align: center;
+  padding: 2px 4px;
+  opacity: 0.85;
+}
+

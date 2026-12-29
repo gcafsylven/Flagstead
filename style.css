@@ -1,4 +1,4 @@
-@import './styles/base-layout.css';
-@import './styles/legacy-theme-layers.css';
-@import './styles/build-bar.css';
-@import './styles/classic-png-skin.css';
+@import './styles/base-layout.css?v=69';
+@import './styles/legacy-theme-layers.css?v=69';
+@import './styles/build-bar.css?v=69';
+@import './styles/classic-png-skin.css?v=69';

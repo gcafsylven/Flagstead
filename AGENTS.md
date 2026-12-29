@@ -7,6 +7,7 @@ Git branch: `v2-png-buildings` (`main` is the v1 baseline).
 - `npm start` — run dev server at `http://127.0.0.1:3000` (no-cache headers)
 - `npm run check` — verify JS syntax, no stale `.js?v=` imports, and all manifest PNG paths
 - `npm test` — run `tests/sim.test.js` (simulation & AI regression suite)
+- `npm run bump` — bump `APP_VERSION` / `ASSET_VERSION`, refresh `version.json`, and update cache-bust tags before releases
 - `npm run build:dmg` — package macOS `.dmg` (requires running outside sandbox for `hdiutil`)
 - Sprite & animation previewer: `http://127.0.0.1:3000/tools/sprite-preview.html`
 
