@@ -233,6 +233,191 @@ function drawDisplacedTriangle(cctx, u0, v0, y0, u1, v1, y1, u2, v2, y2, fillSty
   cctx.restore();
 }
 
+// =========================================================================
+// CONTINUOUS C1 BICUBIC 3D HEIGHTFIELD LIGHTMAP (ZERO triangles, ZERO seams!)
+// Evaluates a smooth 128x128 (4 world-px/texel) directional sun + ambient shadow
+// lightmap directly from Catmull-Rom interpolated elevation normals.
+// =========================================================================
+const LM_SIZE = 128;
+let lightShadowCanvas = null;
+let lightShadowCtx = null;
+let lightShadowImg = null;
+let lightSunCanvas = null;
+let lightSunCtx = null;
+let lightSunImg = null;
+
+function ensureLightBuffers() {
+  if (lightShadowCanvas) return;
+  lightShadowCanvas = document.createElement('canvas');
+  lightShadowCanvas.width = LM_SIZE;
+  lightShadowCanvas.height = LM_SIZE;
+  lightShadowCtx = lightShadowCanvas.getContext('2d');
+  lightShadowImg = lightShadowCtx.createImageData(LM_SIZE, LM_SIZE);
+
+  lightSunCanvas = document.createElement('canvas');
+  lightSunCanvas.width = LM_SIZE;
+  lightSunCanvas.height = LM_SIZE;
+  lightSunCtx = lightSunCanvas.getContext('2d');
+  lightSunImg = lightSunCtx.createImageData(LM_SIZE, LM_SIZE);
+}
+
+function catmullRom(p0, p1, p2, p3, t) {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (
+    2 * p1 +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
+}
+
+function sampleElevClamped(map, gx, gy) {
+  const cx = gx < 0 ? 0 : gx >= map.width ? map.width - 1 : gx;
+  const cy = gy < 0 ? 0 : gy >= map.height ? map.height - 1 : gy;
+  return map.elevation[cy * map.width + cx];
+}
+
+function sampleSmoothElev(map, wx, gy) {
+  const iy = Math.floor(gy);
+  const fy = gy - iy;
+  const rows = [0, 0, 0, 0];
+  for (let j = -1; j <= 2; j++) {
+    const ry = iy + j;
+    const fxRaw = wx / TILE_W - ((ry & 1) * 0.5);
+    const ix = Math.floor(fxRaw);
+    const fx = fxRaw - ix;
+    rows[j + 1] = catmullRom(
+      sampleElevClamped(map, ix - 1, ry),
+      sampleElevClamped(map, ix, ry),
+      sampleElevClamped(map, ix + 1, ry),
+      sampleElevClamped(map, ix + 2, ry),
+      fx
+    );
+  }
+  return Math.max(0, catmullRom(rows[0], rows[1], rows[2], rows[3], fy));
+}
+
+function sampleBiomeWeights(map, wx, gy) {
+  const iy = Math.floor(gy);
+  const ty = Math.max(0, Math.min(1, gy - iy));
+  let w0 = 0, w1 = 0, m0 = 0, m1 = 0;
+
+  for (let j = 0; j <= 1; j++) {
+    const ry = Math.max(0, Math.min(map.height - 1, iy + j));
+    const fxRaw = wx / TILE_W - ((ry & 1) * 0.5);
+    const ix = Math.floor(fxRaw);
+    const tx = Math.max(0, Math.min(1, fxRaw - ix));
+    const x0 = Math.max(0, Math.min(map.width - 1, ix));
+    const x1 = Math.max(0, Math.min(map.width - 1, ix + 1));
+    const t0 = map.terrain[ry * map.width + x0];
+    const t1 = map.terrain[ry * map.width + x1];
+    const ww = (isWaterTerrain(t0) ? 1 : 0) * (1 - tx) + (isWaterTerrain(t1) ? 1 : 0) * tx;
+    const mw = (t0 === TERRAIN.MOUNTAIN || t0 === TERRAIN.SNOW ? 1 : 0) * (1 - tx) + (t1 === TERRAIN.MOUNTAIN || t1 === TERRAIN.SNOW ? 1 : 0) * tx;
+    if (j === 0) { w0 = ww; m0 = mw; } else { w1 = ww; m1 = mw; }
+  }
+  return {
+    waterWeight: w0 * (1 - ty) + w1 * ty,
+    mountainWeight: m0 * (1 - ty) + m1 * ty,
+  };
+}
+
+function applyContinuousHillshade(cctx, map, wx0, wy0) {
+  ensureLightBuffers();
+  const sData = lightShadowImg.data;
+  const uData = lightSunImg.data;
+  const step = CHUNK_SIZE / LM_SIZE; // 4 world-px per texel
+  const eps = 0.44;
+  // Normalized NW sun direction (-0.56, -0.66, 0.50)
+  const lx = -0.56, ly = -0.66, lz = 0.50;
+  const lLen = Math.hypot(lx, ly, lz);
+  const nlx = lx / lLen, nly = ly / lLen, nlz = lz / lLen;
+  const flatDot = nlz; // dot((0,0,1), L)
+
+  for (let py = 0; py < LM_SIZE; py++) {
+    const wy = wy0 + (py + 0.5) * step;
+    for (let px = 0; px < LM_SIZE; px++) {
+      const wx = wx0 + (px + 0.5) * step;
+      const idx4 = (py * LM_SIZE + px) * 4;
+
+      // Invert vertical elevation displacement with 3 fixed-point iterations
+      let gy = wy / TILE_H;
+      for (let it = 0; it < 3; it++) {
+        gy = (wy + sampleSmoothElev(map, wx, gy) * ELEV_SCALE) / TILE_H;
+      }
+
+      const { waterWeight, mountainWeight } = sampleBiomeWeights(map, wx, gy);
+      if (waterWeight >= 0.99) {
+        sData[idx4] = 255; sData[idx4 + 1] = 255; sData[idx4 + 2] = 255; sData[idx4 + 3] = 255;
+        uData[idx4] = 255; uData[idx4 + 1] = 250; uData[idx4 + 2] = 210; uData[idx4 + 3] = 0;
+        continue;
+      }
+
+      const hC = sampleSmoothElev(map, wx, gy);
+      const hL = sampleSmoothElev(map, wx - eps * TILE_W, gy);
+      const hR = sampleSmoothElev(map, wx + eps * TILE_W, gy);
+      const hU = sampleSmoothElev(map, wx, gy - eps);
+      const hD = sampleSmoothElev(map, wx, gy + eps);
+      const dhdx = (hR - hL) / (2 * eps);
+      const dhdy = (hD - hU) / (2 * eps);
+
+      const nx = -dhdx * 0.82;
+      const ny = -dhdy * 1.05;
+      const nz = 1.0;
+      const nLen = Math.hypot(nx, ny, nz);
+      const ndotl = (nx * nlx + ny * nly + nz * nlz) / nLen;
+      const diff = ndotl - flatDot;
+      const curv = (hC - 0.25 * (hL + hR + hU + hD)) * 0.95;
+
+      // Soft 3-step NW cast horizon shadow so mountains softly shade their SE foothills
+      let cast = 0;
+      for (let k = 1; k <= 3; k++) {
+        const dist = 1.45 * k;
+        const hS = sampleSmoothElev(map, wx - dist * 0.62 * TILE_W, gy - dist * 0.72);
+        const excess = hS - (hC + dist * 0.68);
+        if (excess > 0) cast = Math.max(cast, excess * 0.14);
+      }
+      if (cast > 0.24) cast = 0.24;
+
+      const lit = (diff * 1.42 + curv * 0.45 - cast) * (1 - waterWeight);
+
+      if (lit < 0) {
+        const s = Math.min(0.64, -lit * (0.64 + 0.16 * mountainWeight));
+        // Smooth tint: lush forest-olive on grass [116,148,98] -> cool alpine blue-slate on mountains [92,112,148]
+        const tr = 116 + (92 - 116) * mountainWeight;
+        const tg = 148 + (112 - 148) * mountainWeight;
+        const tb = 98 + (148 - 98) * mountainWeight;
+        sData[idx4] = Math.round(255 + (tr - 255) * s);
+        sData[idx4 + 1] = Math.round(255 + (tg - 255) * s);
+        sData[idx4 + 2] = Math.round(255 + (tb - 255) * s);
+        sData[idx4 + 3] = 255;
+        uData[idx4] = 255; uData[idx4 + 1] = 250; uData[idx4 + 2] = 210; uData[idx4 + 3] = 0;
+      } else {
+        sData[idx4] = 255; sData[idx4 + 1] = 255; sData[idx4 + 2] = 255; sData[idx4 + 3] = 255;
+        const a = Math.min(0.56, lit * (0.60 + 0.18 * mountainWeight));
+        // Warm sunlit cream [255,250,204] on grass -> crisp bright quartz [246,252,255] on mountains
+        uData[idx4] = Math.round(255 + (246 - 255) * mountainWeight);
+        uData[idx4 + 1] = Math.round(250 + (252 - 250) * mountainWeight);
+        uData[idx4 + 2] = Math.round(204 + (255 - 204) * mountainWeight);
+        uData[idx4 + 3] = Math.round(a * 255);
+      }
+    }
+  }
+
+  lightShadowCtx.putImageData(lightShadowImg, 0, 0);
+  lightSunCtx.putImageData(lightSunImg, 0, 0);
+
+  cctx.save();
+  cctx.imageSmoothingEnabled = true;
+  cctx.imageSmoothingQuality = 'high';
+  cctx.globalCompositeOperation = 'multiply';
+  cctx.drawImage(lightShadowCanvas, wx0, wy0, CHUNK_SIZE, CHUNK_SIZE);
+  cctx.globalCompositeOperation = 'soft-light';
+  cctx.drawImage(lightSunCanvas, wx0, wy0, CHUNK_SIZE, CHUNK_SIZE);
+  cctx.globalCompositeOperation = 'source-over';
+  cctx.restore();
+}
+
 function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
   const { map } = state;
   const stamps = getTerrainStamps();
@@ -268,16 +453,6 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
 
   const fogPass = [];
 
-  const getVertLit = (gx, gy) => {
-    const elev = map.elevation[map.idx(gx, gy)];
-    const eL = gx > 0 ? map.elevation[map.idx(gx - 1, gy)] : elev;
-    const eR = gx < map.width - 1 ? map.elevation[map.idx(gx + 1, gy)] : elev;
-    const eU = gy > 0 ? map.elevation[map.idx(gx, gy - 1)] : elev;
-    const eD = gy < map.height - 1 ? map.elevation[map.idx(gx, gy + 1)] : elev;
-    // NW sun shines toward SE (+x, +y): lit > 0 sunlit NW slope, lit < 0 shaded SE backslope
-    return (eR - eL) * 0.56 + (eD - eU) * 0.78;
-  };
-
   const drawTri = (ax, ay, bx, by, cx2, cy2) => {
     const ia = map.idx(ax, ay);
     const ib = map.idx(bx, by);
@@ -304,7 +479,6 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
     const tb = map.terrain[ib];
     const tc = map.terrain[ic];
     const allWater = isWaterTerrain(ta) && isWaterTerrain(tb) && isWaterTerrain(tc);
-    const isMountain = ta === TERRAIN.MOUNTAIN || tb === TERRAIN.MOUNTAIN || tc === TERRAIN.MOUNTAIN;
     let fill = grassFill;
     if (ta === TERRAIN.DEEP_WATER && tb === TERRAIN.DEEP_WATER && tc === TERRAIN.DEEP_WATER) {
       fill = '#144884';
@@ -314,79 +488,6 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
       fill = rockPattern;
     }
     drawDisplacedTriangle(cctx, ua, va, ya, ub, vb, yb, uc, vc, yc, fill);
-
-    // True per-triangle 3D directional height shading (crisp Settlers-2 rolling hills & blue-slate mountain valleys!)
-    if (!allWater) {
-      const litA = getVertLit(ax, ay);
-      const litB = getVertLit(bx, by);
-      const litC = getVertLit(cx2, cy2);
-      const avgLit = (litA + litB + litC) / 3;
-      if (Math.abs(litA) > 0.05 || Math.abs(litB) > 0.05 || Math.abs(litC) > 0.05) {
-        const shadeCol = isMountain ? [72, 90, 122] : [76, 108, 62];
-        const shadeScale = isMountain ? 0.42 : 0.34;
-        const sunScale = isMountain ? 0.36 : 0.28;
-        // Blend smoothly between dark & bright vertices via linear gradient across the triangle
-        const verts = [
-          { x: ua, y: ya, l: litA },
-          { x: ub, y: yb, l: litB },
-          { x: uc, y: yc, l: litC },
-        ];
-        verts.sort((p, q) => p.l - q.l);
-        const vMin = verts[0];
-        const vMax = verts[2];
-        const cx = (ua + ub + uc) / 3;
-        const cy = (ya + yb + yc) / 3;
-        const exp = (x, y) => {
-          const dx = x - cx, dy = y - cy;
-          const len = Math.hypot(dx, dy) || 1;
-          return [x + (dx / len) * 0.65, y + (dy / len) * 0.65];
-        };
-        const [e0x, e0y] = exp(ua, ya);
-        const [e1x, e1y] = exp(ub, yb);
-        const [e2x, e2y] = exp(uc, yc);
-
-        cctx.beginPath();
-        cctx.moveTo(e0x, e0y);
-        cctx.lineTo(e1x, e1y);
-        cctx.lineTo(e2x, e2y);
-        cctx.closePath();
-
-        if (avgLit >= 0) {
-          cctx.globalCompositeOperation = 'soft-light';
-          const a0 = Math.max(0, Math.min(0.68, vMin.l * sunScale));
-          const a1 = Math.max(0, Math.min(0.68, vMax.l * sunScale));
-          if (Math.hypot(vMax.x - vMin.x, vMax.y - vMin.y) > 1 && Math.abs(a1 - a0) > 0.02) {
-            const g = cctx.createLinearGradient(vMin.x, vMin.y, vMax.x, vMax.y);
-            g.addColorStop(0, `rgba(255,250,202,${a0.toFixed(3)})`);
-            g.addColorStop(1, `rgba(255,250,202,${a1.toFixed(3)})`);
-            cctx.fillStyle = g;
-          } else {
-            cctx.fillStyle = `rgba(255,250,202,${((a0 + a1) * 0.5).toFixed(3)})`;
-          }
-          cctx.fill();
-        } else {
-          cctx.globalCompositeOperation = 'multiply';
-          const s0 = Math.max(0, Math.min(0.76, -vMin.l * shadeScale));
-          const s1 = Math.max(0, Math.min(0.76, -vMax.l * shadeScale));
-          const c0r = Math.round(255 + (shadeCol[0] - 255) * s0);
-          const c0g = Math.round(255 + (shadeCol[1] - 255) * s0);
-          const c0b = Math.round(255 + (shadeCol[2] - 255) * s0);
-          const c1r = Math.round(255 + (shadeCol[0] - 255) * s1);
-          const c1g = Math.round(255 + (shadeCol[1] - 255) * s1);
-          const c1b = Math.round(255 + (shadeCol[2] - 255) * s1);
-          if (Math.hypot(vMax.x - vMin.x, vMax.y - vMin.y) > 1 && Math.abs(s0 - s1) > 0.02) {
-            const g = cctx.createLinearGradient(vMin.x, vMin.y, vMax.x, vMax.y);
-            g.addColorStop(0, `rgb(${c0r},${c0g},${c0b})`);
-            g.addColorStop(1, `rgb(${c1r},${c1g},${c1b})`);
-            cctx.fillStyle = g;
-          } else {
-            cctx.fillStyle = `rgb(${c0r},${c0g},${c0b})`;
-          }
-          cctx.fill();
-        }
-        cctx.globalCompositeOperation = 'source-over';
-      }
-    }
   };
 
   // Back-to-front row-by-row 3D heightfield rendering:
@@ -436,6 +537,10 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
           cctx.globalCompositeOperation = 'multiply';
           cctx.drawImage(stamps.highlandTint, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
           cctx.globalCompositeOperation = 'source-over';
+        } else if (t === TERRAIN.MOUNTAIN && stamps[t]) {
+          const mRx = landRx * 0.88;
+          const mRy = landRy * 1.06;
+          cctx.drawImage(stamps[t], pos.wx - mRx, pos.wy - mRy, mRx * 2, mRy * 2);
         } else if (t !== TERRAIN.GRASS && stamps[t]) {
           cctx.drawImage(stamps[t], pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
         }
@@ -530,18 +635,6 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
             }
           }
         }
-        const eL = x > 0 ? map.elevation[map.idx(x - 1, y)] : elev;
-        const eR = x < map.width - 1 ? map.elevation[map.idx(x + 1, y)] : elev;
-        const eU = y > 0 ? map.elevation[map.idx(x, y - 1)] : elev;
-        const eD = y < map.height - 1 ? map.elevation[map.idx(x, y + 1)] : elev;
-        // Per-triangle Gouraud shader handles directional slope lighting cleanly; keep subtle crest/valley AO!
-        const crest = elev - (eL + eR + eU + eD) * 0.25;
-        if (Math.abs(crest) > 0.14) {
-          cctx.globalCompositeOperation = crest > 0 ? 'soft-light' : 'multiply';
-          cctx.globalAlpha = Math.min(0.75, (Math.abs(crest) - 0.12) * 0.65);
-          const st = crest > 0 ? stamps.crestGlow : stamps.valleyAO;
-          if (st) cctx.drawImage(st, pos.wx - landRx, pos.wy - landRy, landRx * 2, landRy * 2);
-        }
         cctx.globalCompositeOperation = 'source-over';
         cctx.globalAlpha = 1.0;
       }
@@ -551,6 +644,9 @@ function bakeTerrainChunk(state, cx, cy, grassPattern, rockPattern) {
       }
     }
   }
+
+  // Unified continuous C1 bicubic 3D heightfield hillshade & NW cast shadows (zero triangles, zero seams!)
+  applyContinuousHillshade(cctx, map, wx0, wy0);
 
   const fogRx = TILE_W * 1.05;
   const fogRy = TILE_H * 1.35;

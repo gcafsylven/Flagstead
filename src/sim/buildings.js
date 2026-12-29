@@ -489,10 +489,13 @@ export function dispatchOutdoorWorker(state, bld, worker, def) {
           (map.objectType[i] === OBJECT_TYPE.NONE || isScenicDecor(map.objectType[i])) &&
           (state.roadVertexCount.get(i) || 0) === 0
         ) {
-          // Don't plant right next to a building
+          // Don't plant right next to a building or mountain mine rim
           const nbs = getNeighbors(x, y, map.width, map.height);
-          const nearBld = nbs.some((nb) => state.buildingAt.has(map.idx(nb.x, nb.y)));
-          if (!nearBld) {
+          const nearBlocked = nbs.some((nb) => {
+            const ni = map.idx(nb.x, nb.y);
+            return state.buildingAt.has(ni) || map.terrain[ni] === TERRAIN.MOUNTAIN;
+          });
+          if (!nearBlocked) {
             const score = d + Math.random() * 2.5;
             if (score < bestDist) { bestDist = score; target = { x, y, sub: 'plant' }; }
           }

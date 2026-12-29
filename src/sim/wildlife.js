@@ -31,8 +31,14 @@ export function spawnInitialWildlife(state) {
   const { map } = state;
   const animals = [];
 
+  const isMountainRim = (gx, gy) => {
+    if (!map.inBounds(gx, gy)) return true;
+    if (map.terrain[map.idx(gx, gy)] === TERRAIN.MOUNTAIN) return true;
+    return getNeighbors(gx, gy, map.width, map.height).some((nb) => map.terrain[map.idx(nb.x, nb.y)] === TERRAIN.MOUNTAIN);
+  };
+
   const isLushLand = (x, y) => {
-    if (!map.inBounds(x, y)) return false;
+    if (!map.inBounds(x, y) || isMountainRim(x, y)) return false;
     const t = map.terrain[map.idx(x, y)];
     return t === TERRAIN.GRASS || t === TERRAIN.MEADOW || t === TERRAIN.HIGHLAND || t === TERRAIN.DRYLAND;
   };
@@ -92,14 +98,17 @@ export function spawnInitialWildlife(state) {
     if (map.aiStart && gridDist(x, y, map.aiStart.x, map.aiStart.y) < 8.5) continue;
     const t = map.terrain[map.idx(x, y)];
     if (t === TERRAIN.GRASS || t === TERRAIN.MEADOW) {
+      if (isMountainRim(x, y)) continue;
       const r = Math.random();
       const kind =
         r < 0.25 ? 'deer' : r < 0.48 ? 'rabbit' : r < 0.64 ? 'fox' : r < 0.78 ? 'sheep' : r < 0.88 ? 'boar' : 'butterfly';
       pushAnimal(kind, x, y);
     } else if (t === TERRAIN.HIGHLAND) {
+      if (isMountainRim(x, y)) continue;
       const r = Math.random();
       pushAnimal(r < 0.35 ? 'sheep' : r < 0.65 ? 'boar' : r < 0.85 ? 'deer' : 'fox', x, y);
     } else if (t === TERRAIN.DRYLAND || t === TERRAIN.DESERT) {
+      if (isMountainRim(x, y)) continue;
       if (Math.random() < 0.45) {
         pushAnimal(Math.random() < 0.55 ? 'fox' : 'rabbit', x, y);
       }
@@ -199,8 +208,13 @@ export function updateWildlife(state, dt) {
 
     const isSkittishWild = a.kind === 'deer' || a.kind === 'rabbit' || a.kind === 'fox' || a.kind === 'boar' || a.kind === 'sheep';
     const isActivelyHunted = !!(a.huntedBy && state.settlers.has(a.huntedBy));
+    const isMountainRim = (gx, gy) => {
+      if (!map.inBounds(gx, gy)) return true;
+      if (map.terrain[map.idx(gx, gy)] === TERRAIN.MOUNTAIN) return true;
+      return getNeighbors(gx, gy, map.width, map.height).some((nb) => map.terrain[map.idx(nb.x, nb.y)] === TERRAIN.MOUNTAIN);
+    };
     const isValidWildTile = (kind, gx, gy, idx) => {
-      if (!map.inBounds(gx, gy)) return false;
+      if (!map.inBounds(gx, gy) || isMountainRim(gx, gy)) return false;
       const t = map.terrain[idx];
       if (state.buildingAt.has(idx) || state.flagAt.has(idx) || (state.roadVertexCount.get(idx) || 0) > 0) return false;
       return (
@@ -332,8 +346,19 @@ export function updateWildlife(state, dt) {
         a.timer = 2.0 + Math.random() * 4.5;
       } else if (d >= 0.01 && moveSpd > 0) {
         const stepLen = Math.min(d, moveSpd * dt);
-        a.x += (dx / d) * stepLen;
-        a.y += (dy / d) * stepLen;
+        const nx = a.x + (dx / d) * stepLen;
+        const ny = a.y + (dy / d) * stepLen;
+        const ngX = Math.round(nx);
+        const ngY = Math.round(ny);
+        if (map.inBounds(ngX, ngY) && map.terrain[map.idx(ngX, ngY)] === TERRAIN.MOUNTAIN) {
+          a.tx = prevX;
+          a.ty = prevY;
+          a.state = 'idle';
+          a.timer = 1.0 + Math.random() * 2.0;
+        } else {
+          a.x = nx;
+          a.y = ny;
+        }
       }
 
       // Accumulate exact screen-space world pixels traveled so steps lock 1:1 to ground speed!
